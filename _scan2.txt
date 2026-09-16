@@ -1,0 +1,32 @@
+﻿251: explicit IRsend(uint16_t IRsendPin, bool inverted = false,
+254: void enableIROut(uint32_t freq, uint8_t duty = kDutyDefault);
+259: void sendRaw(const uint16_t buf[], const uint16_t len, const uint16_t hz);
+298: bool send(const decode_type_t type, const uint64_t data,
+300: bool send(const decode_type_t type, const uint8_t *state,
+304: void sendNEC(uint64_t data, uint16_t nbits = kNECBits,
+309: // sendSony() should typically be called with repeat=2 as Sony devices
+314: void sendSony(const uint64_t data, const uint16_t nbits = kSony20Bits,
+316: void sendSony38(const uint64_t data, const uint16_t nbits = kSony20Bits,
+325: // `sendSAMSUNG()` is required by `sendLG()`
+327: void sendSAMSUNG(const uint64_t data, const uint16_t nbits = kSamsungBits,
+332: void sendSamsung36(const uint64_t data, const uint16_t nbits = kSamsung36Bits,
+336: void sendSamsungAC(const unsigned char data[],
+341: void sendLG(uint64_t data, uint16_t nbits = kLgBits,
+343: void sendLG2(uint64_t data, uint16_t nbits = kLgBits,
+351: void sendSharp(const uint16_t address, const uint16_t command,
+354: void sendSharpRaw(const uint64_t data, const uint16_t nbits = kSharpBits,
+358: void sendSharpAc(const unsigned char data[],
+363: void sendJVC(uint64_t data, uint16_t nbits = kJvcBits,
+373: void sendSanyoLC7461(const uint64_t data,
+401: void sendPanasonic64(const uint64_t data,
+411: void sendRC5(const uint64_t data, uint16_t nbits = kRC5XBits,
+420: void sendRC6(const uint64_t data, const uint16_t nbits = kRC6Mode0Bits,
+448: void sendMitsubishi(uint64_t data, uint16_t nbits = kMitsubishiBits,
+452: void sendMitsubishi136(const unsigned char data[],
+457: void sendMitsubishi112(const unsigned char data[],
+462: void sendMitsubishi2(uint64_t data, uint16_t nbits = kMitsubishiBits,
+466: void sendMitsubishiAC(const unsigned char data[],
+471: void sendMitsubishiHeavy88(
+475: void sendMitsubishiHeavy152(
+591: void sendToshibaAC(const uint8_t data[],
+940: void _sendSony(const uint64_t data, const uint16_t nbits,

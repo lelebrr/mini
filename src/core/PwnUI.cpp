@@ -14,6 +14,8 @@
 #include "EvilPortal.h"
 #include "FaceHandler.h"
 #include "AudioHandler.h"
+#include "IrRemote.h"       // subsistema IR (IrCatalog vem junto)
+#include <IRutils.h>        // typeToString(), resultToHumanReadableBasic(), etc.
 #include <SD_MMC.h>
 #include <lvgl.h>
 
@@ -126,7 +128,8 @@ static lv_obj_t *screensaver_box = nullptr;
 static bool screensaver_active = false;
 
 static int current_tile = 0;
-static const int num_tiles = 8;
+// 8 tiles originais + 2 do subsistema IR (8: IR REMOTE, 9: IR COPIAR)
+static const int num_tiles = 10;
 static uint32_t last_update = 0;
 
 // Indicador de paginas (pontos) na base da tela
@@ -155,6 +158,32 @@ static lv_obj_t *lbl_espnow_info = nullptr;
 static lv_obj_t *lbl_wps_info = nullptr;
 static bool deauth_on = false;
 
+// ---- Tiles 8 e 9: IR (remoto + modo copia) ---------------------------------
+static lv_obj_t *lbl_ir_status = nullptr;      // RX/TX + pino + kHz
+static lv_obj_t *lbl_ir_last = nullptr;        // decode ao vivo
+static lv_obj_t *lbl_ir_brand = nullptr;       // marca/modelo atual
+static lv_obj_t *sw_ir_listen = nullptr;       // switch do receptor
+static lv_obj_t *ir_cat_btns[IR_CAT_COUNT] = {nullptr};
+static lv_obj_t *ir_key_btns[12] = {nullptr};  // grid de teclas (por categoria)
+static lv_obj_t *ir_key_lbls[12] = {nullptr};
+static lv_obj_t *ir_keys_box = nullptr;        // container do grid de teclas
+static lv_obj_t *ir_ac_box = nullptr;          // container do painel de AC
+static lv_obj_t *lbl_ir_ac = nullptr;          // estado do AC (temp/modo/fan)
+static lv_obj_t *lbl_ir_blast = nullptr;       // progresso do blast
+static lv_obj_t *btn_ir_blast = nullptr;
+static lv_obj_t *btn_ir_blast_stop = nullptr;
+
+static lv_obj_t *_ir_hw_warn = nullptr;        // aviso quando RX/TX faltar
+static lv_obj_t *lbl_ir_copy_state = nullptr;  // status do modo copia
+static lv_obj_t *lbl_ir_copy_last = nullptr;   // sinal capturado/pronto
+static lv_obj_t *lbl_ir_list[4] = {nullptr};   // lista paginada de aprendidos
+static lv_obj_t *lbl_ir_list_hdr = nullptr;
+static lv_obj_t *lbl_ir_bind_key = nullptr;    // tecla alvo do bind
+static int ir_sel = 0;                         // item selecionado na lista
+static int ir_page = 0;                        // pagina da lista
+static int ir_bind_key_idx = 0;                // indice da tecla p/ bind
+static uint32_t ir_last_ui_ms = 0;
+
 // ---- Sistema de tema -------------------------------------------------------
 // Cor de destaque atual (accent) e registro dos objetos que a seguem.
 // setTheme() repinta todos: antes ele mudava quase nada e o updateStatusBar()
@@ -172,6 +201,8 @@ static lv_obj_t *lbl_ti_red = nullptr;
 static lv_obj_t *lbl_ti_cap = nullptr;
 static lv_obj_t *lbl_ti_hw = nullptr;
 static lv_obj_t *lbl_ti_cfg = nullptr;
+static lv_obj_t *lbl_ti_ir = nullptr;      // título do tile 8 (IR REMOTE)
+static lv_obj_t *lbl_ti_ircopy = nullptr;  // título do tile 9 (IR COPIAR)
 
 // Menu de energia (Desligar / Reiniciar / Apagar tela)
 static lv_obj_t *power_menu = nullptr;
@@ -1626,13 +1657,718 @@ static void create_tile_settings(lv_obj_t *tile) {
 
     // Sobre / dica de navegação
     lv_obj_t *lbl_about = lv_label_create(tile);
-    lv_label_set_text(lbl_about, "Mini Lele v2.1 • 8 telas\nDeslize ou use o botao BOOT para navegar");
+    lv_label_set_text(lbl_about, "Mini Lele v2.1 • 10 telas\nDeslize ou use o botao BOOT para navegar");
     lv_label_set_long_mode(lbl_about, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(lbl_about, 320);
     lv_obj_set_style_text_color(lbl_about, COLOR_GREY, 0);
     lv_obj_set_style_text_font(lbl_about, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_align(lbl_about, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(lbl_about, LV_ALIGN_BOTTOM_MID, 0, -8);
+}
+
+// ===========================================================================
+// Tiles 8 e 9 — SUBSISTEMA IR (receptor + emissor + modo copia)
+// ===========================================================================
+// Requer o hardware de docs/IR.md: receptor em IR_RX_GPIO (18) e emissor em
+// IR_TX_GPIO (47). O receptor escuta/decodifica; o emissor envia o sinal do
+// catalogo (TV/som/AC/projetor) ou um sinal copiado de qualquer controle.
+
+// Botao compacto tematico (mesmo estilo dos botoes de tema do tile 7).
+static lv_obj_t *ir_make_btn(lv_obj_t *parent, const char *txt, int x, int y,
+                             int w, int h, lv_event_cb_t cb, void *user) {
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_pos(b, x, y);
+    lv_obj_set_style_bg_color(b, COLOR_DARK_GREY, 0);
+    lv_obj_set_style_border_color(b, theme_accent_color, 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_radius(b, 8, 0);
+    lv_obj_set_style_pad_all(b, 2, 0);
+    if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_color(l, COLOR_WHITE, 0);
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+    lv_obj_center(l);
+    return b;
+}
+
+// --- Callbacks: tile 8 (IR REMOTE) -----------------------------------------
+static void ir_sw_listen_cb(lv_event_t *e) {
+    lv_obj_t *sw = (lv_obj_t *)lv_event_get_target(e);
+    bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    IrRemote::listen(on);
+    AudioHandler::beep(on ? 2400 : 1800, 30);
+    PwnUI::showToast(on ? "Receptor IR ligado" : "Receptor IR desligado");
+}
+
+static void ir_btn_replay_cb(lv_event_t *e) {
+    (void)e;
+    bool ok = IrRemote::replayLast();
+    AudioHandler::beep(ok ? 2400 : 1200, 30);
+    PwnUI::showToast(ok ? "Sinal reenviado!" : "Nada capturado para repetir");
+}
+
+static void ir_btn_save_cb(lv_event_t *e) {
+    (void)e;
+    if (!IrRemote::hasLast()) { PwnUI::showToast("Nada capturado ainda"); return; }
+    char nm[28];
+    snprintf(nm, sizeof(nm), "%s copiado",
+             IrCatalog::categoryName((IrCategory)IrRemote::category()));
+    int slot = IrRemote::saveLastAs(nm);
+    if (slot < 0) {
+        PwnUI::showToast("Falha ao salvar (cartao ausente/cheio)");
+        AudioHandler::beep(1200, 40);
+        return;
+    }
+    ir_page = slot / 4;
+    ir_sel  = slot;
+    char buf[56];
+    snprintf(buf, sizeof(buf), "Salvo como #%d ('%s')", slot, nm);
+    PwnUI::showToast(buf);
+    AudioHandler::beep(2600, 40);
+}
+
+static void ir_btn_copy_cb(lv_event_t *e) {
+    (void)e;
+    IrRemote::armCopy(true);
+    PwnUI::setTile(9);
+    AudioHandler::beep(2200, 40);
+    PwnUI::showToast("Modo copia: aponte o controle e aperte a tecla");
+}
+
+static void ir_btn_cat_cb(lv_event_t *e) {
+    int cat = (int)(intptr_t)lv_event_get_user_data(e);
+    IrRemote::setCategory(cat);
+    AudioHandler::beep(2000, 25);
+}
+
+static void ir_btn_brand_prev_cb(lv_event_t *e) {
+    (void)e;
+    IrRemote::cycleBrand(-1);
+    AudioHandler::beep(1900, 25);
+}
+
+static void ir_btn_brand_next_cb(lv_event_t *e) {
+    (void)e;
+    IrRemote::cycleBrand(1);
+    AudioHandler::beep(2100, 25);
+}
+
+// Tecla do grid: usa o perfil aprendido quando existir, senão o catálogo.
+static void ir_btn_key_cb(lv_event_t *e) {
+    IrKey k = (IrKey)(int)(intptr_t)lv_event_get_user_data(e);
+    int slot = IrRemote::slotFor(k);
+    bool ok = (slot >= 0) ? IrRemote::replayLearned(slot)
+                          : IrRemote::sendKey(IrRemote::brandIdx(), k);
+    if (!ok) {
+        AudioHandler::beep(1200, 40);
+        PwnUI::showToast("Tecla sem codigo nesta marca — use COPIAR/blast");
+    } else {
+        AudioHandler::beep(2400, 25);
+    }
+}
+
+static void ir_btn_blast_cb(lv_event_t *e) {
+    (void)e;
+    if (IrRemote::blastActive()) {
+        IrRemote::blastStop();
+        PwnUI::showToast("Blast parado");
+        return;
+    }
+    IrRemote::blastStart((IrCategory)IrRemote::category());
+    PwnUI::showToast("Blast: pare quando o aparelho reagir");
+}
+
+static void ir_btn_blast_stop_cb(lv_event_t *e) {
+    (void)e;
+    IrRemote::blastStop();
+    PwnUI::showToast("Blast parado (marca mantida)");
+}
+
+// --- Callbacks: tile 9 (IR COPIAR) ------------------------------------------
+static void ir_btn_arm_cb(lv_event_t *e) {
+    (void)e;
+    bool armed = !IrRemote::isCopyArmed();
+    IrRemote::armCopy(armed);
+    AudioHandler::beep(armed ? 2400 : 1600, 40);
+    PwnUI::showToast(armed ? "Copia ARMADA: aponte o controle"
+                           : "Modo copia cancelado");
+}
+
+// navega a lista paginada de sinais aprendidos (4 por pagina)
+static void ir_list_nav(int delta) {
+    int n = 0;
+    for (int i = 0; i < IrRemote::MAX_LEARNED; i++)
+        if (IrRemote::learned(i)) n++;
+    if (!n) { ir_sel = 0; ir_page = 0; return; }
+    ir_sel += delta;
+    if (ir_sel < 0)  ir_sel = n - 1;
+    if (ir_sel >= n) ir_sel = 0;
+    ir_page = ir_sel / 4;
+}
+
+static void ir_btn_up_cb(lv_event_t *e) {
+    (void)e;
+    ir_list_nav(-1);
+    AudioHandler::beep(1900, 20);
+}
+
+static void ir_btn_down_cb(lv_event_t *e) {
+    (void)e;
+    ir_list_nav(1);
+    AudioHandler::beep(2100, 20);
+}
+
+static void ir_btn_replay_sel_cb(lv_event_t *e) {
+    (void)e;
+    bool ok = IrRemote::replayLearned(ir_sel);
+    AudioHandler::beep(ok ? 2400 : 1200, 30);
+    char buf[40];
+    snprintf(buf, sizeof(buf), ok ? "Reenviando sinal #%d" : "Slot %d vazio", ir_sel);
+    PwnUI::showToast(buf);
+}
+
+static void ir_btn_del_sel_cb(lv_event_t *e) {
+    (void)e;
+    if (!IrRemote::learned(ir_sel)) { PwnUI::showToast("Slot vazio"); return; }
+    IrRemote::deleteLearned(ir_sel);
+    AudioHandler::beep(1500, 30);
+    PwnUI::showToast("Sinal apagado do cartao");
+}
+
+// cicla a tecla-alvo do bind dentro das teclas da categoria atual
+static void ir_btn_bindkey_cb(lv_event_t *e) {
+    (void)e;
+    IrKey keys[12];
+    int n = IrCatalog::keysForCategory((IrCategory)IrRemote::category(), keys, 12);
+    if (!n) return;
+    ir_bind_key_idx = (ir_bind_key_idx + 1) % n;
+    AudioHandler::beep(2100, 20);
+}
+
+static void ir_btn_bind_apply_cb(lv_event_t *e) {
+    (void)e;
+    IrKey keys[12];
+    int n = IrCatalog::keysForCategory((IrCategory)IrRemote::category(), keys, 12);
+    if (!n) { PwnUI::showToast("Sem teclas nesta categoria"); return; }
+    IrKey k = keys[ir_bind_key_idx % n];
+    bool ok = IrRemote::bindLearned(ir_sel, k);
+    AudioHandler::beep(ok ? 2600 : 1200, 40);
+    PwnUI::showToast(ok ? "Tecla ligada ao sinal copiado!"
+                        : "Falha no bind (slot vazio/cheio)");
+}
+
+// --- Tile 8: IR REMOTE ------------------------------------------------------
+static void create_tile_ir_remote(lv_obj_t *tile) {
+    lv_obj_t *title = lv_label_create(tile);
+    lv_label_set_text(title, "IR REMOTE");
+    lbl_ti_ir = title;
+    theme_follow(title);
+    lv_obj_set_style_text_color(title, COLOR_WHITE, 0);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 16, 6);
+
+    lbl_ir_status = lv_label_create(tile);
+    lv_label_set_text(lbl_ir_status, "RX -- TX --");
+    lv_obj_set_style_text_color(lbl_ir_status, COLOR_CYAN, 0);
+    lv_obj_set_style_text_font(lbl_ir_status, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_status, LV_ALIGN_TOP_RIGHT, -12, 9);
+
+    // Aviso de hardware faltante: o sistema segue, mas só oferece o que tem.
+    _ir_hw_warn = lv_label_create(tile);
+    lv_label_set_text(_ir_hw_warn, "");
+    lv_label_set_long_mode(_ir_hw_warn, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(_ir_hw_warn, 320);
+    lv_obj_set_style_text_color(_ir_hw_warn, COLOR_AMBER, 0);
+    lv_obj_set_style_text_font(_ir_hw_warn, &lv_font_montserrat_11, 0);
+    lv_obj_set_style_text_align(_ir_hw_warn, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(_ir_hw_warn, LV_ALIGN_TOP_MID, 0, 4);
+
+    // ---- Card do receptor (escuta + decode ao vivo)
+    lv_obj_t *rx = lv_obj_create(tile);
+    theme_follow(rx);
+    lv_obj_set_size(rx, 340, 62);
+    lv_obj_align(rx, LV_ALIGN_TOP_MID, 0, 28);
+    lv_obj_set_style_bg_color(rx, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(rx, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(rx, 1, 0);
+    lv_obj_set_style_radius(rx, 10, 0);
+    lv_obj_set_style_pad_all(rx, 6, 0);
+    lv_obj_clear_flag(rx, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *lbl_rx_hdr = lv_label_create(rx);
+    lv_label_set_text(lbl_rx_hdr, "RECEPTOR IR");
+    lv_obj_set_style_text_color(lbl_rx_hdr, COLOR_GREY, 0);
+    lv_obj_set_style_text_font(lbl_rx_hdr, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_rx_hdr, LV_ALIGN_TOP_LEFT, 2, 0);
+
+    sw_ir_listen = lv_switch_create(rx);
+    lv_obj_set_size(sw_ir_listen, 42, 20);
+    lv_obj_align(sw_ir_listen, LV_ALIGN_TOP_RIGHT, -2, -2);
+    if (IrRemote::isListening()) lv_obj_add_state(sw_ir_listen, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw_ir_listen, ir_sw_listen_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_set_opa(sw_ir_listen, IrRemote::rxReady() ? LV_OPA_COVER : 0.35f);
+    lv_obj_set_style_bg_color(rx, IrRemote::rxReady() ? COLOR_CARD_BG : COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_text_color(lbl_ir_last, IrRemote::rxReady() ? COLOR_GREEN : COLOR_GREY, 0);
+
+    lbl_ir_last = lv_label_create(rx);
+    lv_label_set_text(lbl_ir_last, "(sem sinal capturado)");
+    lv_label_set_long_mode(lbl_ir_last, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_ir_last, 320);
+    lv_obj_set_style_text_color(lbl_ir_last, COLOR_GREEN, 0);
+    lv_obj_set_style_text_font(lbl_ir_last, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_last, LV_ALIGN_BOTTOM_LEFT, 2, -2);
+
+    // ---- Ações rápidas do receptor (tamanho aumentado pra tap exato numa tela pequena)
+    ir_make_btn(tile, "REPETIR", 14, 96, 106, 34, ir_btn_replay_cb, NULL);
+    ir_make_btn(tile, "COPIAR", 126, 96, 106, 34, ir_btn_copy_cb, NULL);
+    ir_make_btn(tile, "SALVAR", 238, 96, 116, 34, ir_btn_save_cb, NULL);
+    if (!IrRemote::rxReady()) {
+        lv_obj_t *rz[3];
+        rz[0] = lv_obj_get_child(tile, 0);
+        rz[1] = lv_obj_get_child(tile, 1);
+        rz[2] = lv_obj_get_child(tile, 2);
+        for (int i = 0; i < 3; i++)
+            if (rz[i]) lv_obj_set_opa(rz[i], 0.4f);
+    }
+
+    // ---- Categorias (chips + touch folgado pra mudar de categoria)
+    static const char *cats[IR_CAT_COUNT] = {"TV", "AR", "SOM", "PROJ", "VENT", "LUZ"};
+    for (int c = 0; c < IR_CAT_COUNT; c++) {
+        ir_cat_btns[c] = ir_make_btn(tile, cats[c], 14 + c * 57, 130, 52, 30,
+                                     ir_btn_cat_cb, (void *)(intptr_t)c);
+    }
+
+    // ---- Marca / modelo (navega com < >)
+    lv_obj_t *brand_box = lv_obj_create(tile);
+    theme_follow(brand_box);
+    lv_obj_set_size(brand_box, 340, 34);
+    lv_obj_align(brand_box, LV_ALIGN_TOP_MID, 0, 166);
+    lv_obj_set_style_bg_color(brand_box, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(brand_box, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(brand_box, 1, 0);
+    lv_obj_set_style_radius(brand_box, 10, 0);
+    lv_obj_set_style_pad_all(brand_box, 2, 0);
+    lv_obj_clear_flag(brand_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    ir_make_btn(brand_box, "<", 2, 2, 30, 28, ir_btn_brand_prev_cb, NULL);
+    ir_make_btn(brand_box, ">", 308, 2, 30, 28, ir_btn_brand_next_cb, NULL);
+    lbl_ir_brand = lv_label_create(brand_box);
+    lv_label_set_text(lbl_ir_brand, "--");
+    lv_label_set_long_mode(lbl_ir_brand, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(lbl_ir_brand, 270);
+    lv_obj_set_style_text_color(lbl_ir_brand, COLOR_WHITE, 0);
+    lv_obj_set_style_text_font(lbl_ir_brand, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_align(lbl_ir_brand, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(lbl_ir_brand, LV_ALIGN_CENTER, 0, 0);
+
+        // ---- Grid de teclas do catalogo (TV/som/projetor/ventilador/luz)
+    ir_keys_box = lv_obj_create(tile);
+    theme_follow(ir_keys_box);
+    lv_obj_set_size(ir_keys_box, 340, 132);
+    lv_obj_align(ir_keys_box, LV_ALIGN_TOP_MID, 0, 204);
+    lv_obj_set_style_bg_color(ir_keys_box, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(ir_keys_box, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(ir_keys_box, 1, 0);
+    lv_obj_set_style_radius(ir_keys_box, 10, 0);
+    lv_obj_set_style_pad_all(ir_keys_box, 2, 0);
+    lv_obj_clear_flag(ir_keys_box, LV_OBJ_FLAG_SCROLLABLE);
+    for (int i = 0; i < 12; i++) {
+        int cx = 2 + (i % 4) * 85;
+        int cy = 2 + (i / 4) * 43;
+        ir_key_btns[i] = ir_make_btn(ir_keys_box, "?", cx, cy, 80, 38,
+                                     ir_btn_key_cb, NULL);
+        ir_key_lbls[i] = (lv_obj_t *)lv_obj_get_child(ir_key_btns[i], 0);
+    }
+
+    // ---- Painel de ar-condicionado (mesma area do grid; alterna por categoria)
+    ir_ac_box = lv_obj_create(tile);
+    theme_follow(ir_ac_box);
+    lv_obj_set_size(ir_ac_box, 340, 132);
+    lv_obj_align(ir_ac_box, LV_ALIGN_TOP_MID, 0, 204);
+    lv_obj_set_style_bg_color(ir_ac_box, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(ir_ac_box, COLOR_AMBER, 0);
+    lv_obj_set_style_border_width(ir_ac_box, 1, 0);
+    lv_obj_set_style_radius(ir_ac_box, 10, 0);
+    lv_obj_set_style_pad_all(ir_ac_box, 2, 0);
+    lv_obj_clear_flag(ir_ac_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(ir_ac_box, LV_OBJ_FLAG_HIDDEN);
+
+    struct AcBtn { const char *txt; IrKey key; int cell; };
+    static const AcBtn ac_btns[7] = {
+        {"PWR",   IR_KEY_POWER,      0},
+        {"TEMP-", IR_KEY_TEMP_DOWN,  1},
+        {"TEMP+", IR_KEY_TEMP_UP,    2},
+        {"MODO",  IR_KEY_MODE,       3},
+        {"VENT",  IR_KEY_FAN_SPEED,  4},
+        {"SWING", IR_KEY_SWING,      5},
+        {"SLEEP", IR_KEY_SLEEP,      6},
+    };
+    for (int i = 0; i < 7; i++) {
+        int cx = 2 + (ac_btns[i].cell % 4) * 85;
+        int cy = 2 + (ac_btns[i].cell / 4) * 43;
+        ir_make_btn(ir_ac_box, ac_btns[i].txt, cx, cy, 80, 38, ir_btn_key_cb,
+                    (void *)(intptr_t)ac_btns[i].key);
+    }
+    lbl_ir_ac = lv_label_create(ir_ac_box);
+    lv_label_set_text(lbl_ir_ac, "AC: --");
+    lv_label_set_long_mode(lbl_ir_ac, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_ir_ac, 320);
+    lv_obj_set_style_text_color(lbl_ir_ac, COLOR_AMBER, 0);
+    lv_obj_set_style_text_font(lbl_ir_ac, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_ac, LV_ALIGN_BOTTOM_LEFT, 2, -2);
+
+    // ---- Blast (varredura de POWER para descobrir a marca)
+    btn_ir_blast = ir_make_btn(tile, "BLAST POWER", 14, 344, 120, 30,
+                               ir_btn_blast_cb, NULL);
+    btn_ir_blast_stop = ir_make_btn(tile, "PARAR", 140, 344, 70, 30,
+                                    ir_btn_blast_stop_cb, NULL);
+    lbl_ir_blast = lv_label_create(tile);
+    lv_label_set_text(lbl_ir_blast, "");
+    lv_label_set_long_mode(lbl_ir_blast, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(lbl_ir_blast, 120);
+    lv_obj_set_style_text_color(lbl_ir_blast, COLOR_AMBER, 0);
+    lv_obj_set_style_text_font(lbl_ir_blast, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_blast, LV_ALIGN_TOP_RIGHT, -10, 346);
+}
+
+// --- Tile 9: IR COPIAR (aprendizado de sinais) ------------------------------
+static void create_tile_ir_copy(lv_obj_t *tile) {
+    lv_obj_t *title = lv_label_create(tile);
+    lv_label_set_text(title, "IR COPIAR");
+    lbl_ti_ircopy = title;
+    theme_follow(title);
+    lv_obj_set_style_text_color(title, COLOR_WHITE, 0);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_16, 0);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 16, 6);
+
+    // ---- Card de status do modo copia
+    lv_obj_t *st = lv_obj_create(tile);
+    theme_follow(st);
+    lv_obj_set_size(st, 340, 70);
+    lv_obj_align(st, LV_ALIGN_TOP_MID, 0, 28);
+    lv_obj_set_style_bg_color(st, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(st, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(st, 1, 0);
+    lv_obj_set_style_radius(st, 10, 0);
+    lv_obj_set_style_pad_all(st, 6, 0);
+    lv_obj_clear_flag(st, LV_OBJ_FLAG_SCROLLABLE);
+
+    lbl_ir_copy_state = lv_label_create(st);
+    lv_label_set_text(lbl_ir_copy_state, "Modo copia desarmado");
+    lv_label_set_long_mode(lbl_ir_copy_state, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_ir_copy_state, 320);
+    lv_obj_set_style_text_color(lbl_ir_copy_state, COLOR_CYAN, 0);
+    lv_obj_set_style_text_font(lbl_ir_copy_state, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_copy_state, LV_ALIGN_TOP_LEFT, 2, 0);
+
+    lbl_ir_copy_last = lv_label_create(st);
+    lv_label_set_text(lbl_ir_copy_last, "(nada capturado)");
+    lv_label_set_long_mode(lbl_ir_copy_last, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_ir_copy_last, 320);
+    lv_obj_set_style_text_color(lbl_ir_copy_last, COLOR_GREEN, 0);
+    lv_obj_set_style_text_font(lbl_ir_copy_last, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_copy_last, LV_ALIGN_BOTTOM_LEFT, 2, 0);
+
+    ir_make_btn(tile, "ARMAR COPIA", 14, 104, 130, 32, ir_btn_arm_cb, NULL);
+    ir_make_btn(tile, "REPETIR ULTIMO", 150, 104, 200, 32, ir_btn_replay_cb, NULL);
+
+        // ---- Lista de sinais aprendidos (paginada: 4 por pagina)
+    lv_obj_t *lst = lv_obj_create(tile);
+    theme_follow(lst);
+    lv_obj_set_size(lst, 340, 132);
+    lv_obj_align(lst, LV_ALIGN_TOP_MID, 0, 144);
+    lv_obj_set_style_bg_color(lst, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(lst, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(lst, 1, 0);
+    lv_obj_set_style_radius(lst, 10, 0);
+    lv_obj_set_style_pad_all(lst, 4, 0);
+    lv_obj_clear_flag(lst, LV_OBJ_FLAG_SCROLLABLE);
+
+    lbl_ir_list_hdr = lv_label_create(lst);
+    lv_label_set_text(lbl_ir_list_hdr, "APRENDIDOS (0)");
+    lv_obj_set_style_text_color(lbl_ir_list_hdr, COLOR_GREY, 0);
+    lv_obj_set_style_text_font(lbl_ir_list_hdr, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_list_hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    for (int i = 0; i < 4; i++) {
+        lbl_ir_list[i] = lv_label_create(lst);
+        lv_label_set_text(lbl_ir_list[i], "");
+        lv_label_set_long_mode(lbl_ir_list[i], LV_LABEL_LONG_DOT);
+        lv_obj_set_width(lbl_ir_list[i], 326);
+        lv_obj_set_style_text_color(lbl_ir_list[i],
+            (i == 0) ? COLOR_GREEN : COLOR_WHITE, 0);
+        lv_obj_set_style_text_font(lbl_ir_list[i], &lv_font_montserrat_12, 0);
+        lv_obj_align(lbl_ir_list[i], LV_ALIGN_TOP_LEFT, 0, 22 + i * 26);
+    }
+
+    ir_make_btn(lst, "^", 2, 100, 40, 26, ir_btn_up_cb, NULL);
+    ir_make_btn(lst, "v", 46, 100, 40, 26, ir_btn_down_cb, NULL);
+    ir_make_btn(lst, "REPETIR", 96, 100, 78, 26, ir_btn_replay_sel_cb, NULL);
+    ir_make_btn(lst, "APAGAR", 180, 100, 74, 26, ir_btn_del_sel_cb, NULL);
+
+        // ---- Bind: liga um sinal copiado a uma tecla do controle virtual
+    lv_obj_t *bind_box = lv_obj_create(tile);
+    theme_follow(bind_box);
+    lv_obj_set_size(bind_box, 340, 92);
+    lv_obj_align(bind_box, LV_ALIGN_TOP_MID, 0, 282);
+    lv_obj_set_style_bg_color(bind_box, COLOR_CARD_BG, 0);
+    lv_obj_set_style_border_color(bind_box, COLOR_CARD_BORDER, 0);
+    lv_obj_set_style_border_width(bind_box, 1, 0);
+    lv_obj_set_style_radius(bind_box, 10, 0);
+    lv_obj_set_style_pad_all(bind_box, 4, 0);
+    lv_obj_clear_flag(bind_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *lbl_bind_hdr = lv_label_create(bind_box);
+    lv_label_set_text(lbl_bind_hdr, "LIGAR TECLA AO SINAL COPIADO:");
+    lv_obj_set_style_text_color(lbl_bind_hdr, COLOR_GREY, 0);
+    lv_obj_set_style_text_font(lbl_bind_hdr, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_bind_hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+    lbl_ir_bind_key = lv_label_create(bind_box);
+    lv_label_set_text(lbl_ir_bind_key, "tecla: --");
+    lv_label_set_long_mode(lbl_ir_bind_key, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(lbl_ir_bind_key, 150);
+    lv_obj_set_style_text_color(lbl_ir_bind_key, COLOR_AMBER, 0);
+    lv_obj_set_style_text_font(lbl_ir_bind_key, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_ir_bind_key, LV_ALIGN_TOP_LEFT, 0, 22);
+
+    ir_make_btn(bind_box, "TROCAR TECLA", 154, 18, 110, 26, ir_btn_bindkey_cb, NULL);
+    ir_make_btn(bind_box, "APLICAR", 270, 18, 64, 26, ir_btn_bind_apply_cb, NULL);
+
+    lv_obj_t *lbl_bind_hint = lv_label_create(bind_box);
+    lv_label_set_text(lbl_bind_hint,
+        "Selecionado na lista + tecla = o botao do grid do tile IR REMOTE\n"
+        "passa a enviar este sinal copiado.");
+    lv_label_set_long_mode(lbl_bind_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_bind_hint, 326);
+    lv_obj_set_style_text_color(lbl_bind_hint, COLOR_GREY, 0);
+    lv_obj_set_style_text_font(lbl_bind_hint, &lv_font_montserrat_12, 0);
+    lv_obj_align(lbl_bind_hint, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+
+    lv_obj_t *lbl_hint = lv_label_create(tile);
+    lv_label_set_text(lbl_hint,
+        "Aponte o controle original para o receptor (GPIO18) e aperte a tecla.");
+    lv_label_set_long_mode(lbl_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_hint, 320);
+    lv_obj_set_style_text_color(lbl_hint, COLOR_GREY, 0);
+    lv_obj_set_style_text_font(lbl_hint, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_align(lbl_hint, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(lbl_hint, LV_ALIGN_BOTTOM_MID, 0, -8);
+}
+
+// ---------------------------------------------------------------------------
+// Refresh dos tiles de IR — chamado por PwnUI::update() (~3x por segundo)
+// ---------------------------------------------------------------------------
+static void ir_update_labels() {
+    char buf[128];
+    IrCategory cat = (IrCategory)IrRemote::category();
+    const IrBrand *cb = IrCatalog::brand(cat, IrRemote::brandIdx());
+    bool is_ac = cb && cb->ac;
+
+    // ---- Tile 8: IR REMOTE --------------------------------------------------
+    if (lbl_ir_status) {
+        char rx_state[8], tx_state[8];
+        if (IrRemote::rxReady()) {
+            snprintf(rx_state, sizeof(rx_state), "ON%d", IR_RX_GPIO);
+        } else {
+            snprintf(rx_state, sizeof(rx_state), "FALT");
+        }
+        if (IrRemote::txReady()) {
+            snprintf(tx_state, sizeof(tx_state), "ON%d", IR_TX_GPIO);
+        } else {
+            snprintf(tx_state, sizeof(tx_state), "FALT");
+        }
+        snprintf(buf, sizeof(buf), "%s  %s  %s  38k",
+                 rx_state, IrRemote::isListening() ? "LIST" : "OFF",
+                 tx_state);
+        lv_label_set_text(lbl_ir_status, buf);
+    }
+    if (_ir_hw_warn) {
+        bool rx_ok = IrRemote::rxReady();
+        bool tx_ok = IrRemote::txReady();
+        if (!rx_ok || !tx_ok) {
+            char warn[64];
+            int pos = 0;
+            if (!rx_ok) {
+                pos += snprintf(warn + pos, sizeof(warn) - pos,
+                                "Receptor IR nao conectado (RX%d) — nao ha recepcao nem copia. ",
+                                IR_RX_GPIO);
+            }
+            if (!tx_ok) {
+                pos += snprintf(warn + pos, sizeof(warn) - pos,
+                                "Emissor IR nao conectado (TX%d) — nao ha envio nem blast. ",
+                                IR_TX_GPIO);
+            }
+            lv_label_set_text(_ir_hw_warn, warn);
+            lv_obj_clear_flag(_ir_hw_warn, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_label_set_text(_ir_hw_warn, "");
+            lv_obj_add_flag(_ir_hw_warn, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (lbl_ir_last) lv_label_set_text(lbl_ir_last, IrRemote::lastText().c_str());
+    if (lbl_ir_brand && cb) {
+        snprintf(buf, sizeof(buf), "%s — %s%s", cb->name, cb->model,
+                 IrRemote::brandHasCodes() ? "" : "  [use COPIA/blast]");
+        lv_label_set_text(lbl_ir_brand, buf);
+    }
+
+    // Destaque da categoria ativa + ajuste dos rótulos conforme a marca
+    for (int c = 0; c < IR_CAT_COUNT; c++) {
+        if (!ir_cat_btns[c]) continue;
+        bool on = (c == IrRemote::category());
+        lv_obj_set_style_border_color(ir_cat_btns[c],
+            on ? theme_accent_color : COLOR_CARD_BORDER, 0);
+        lv_obj_set_style_bg_color(ir_cat_btns[c],
+            on ? COLOR_DARK_GREY : lv_color_hex(0x0A1020), 0);
+        lv_obj_t *l = lv_obj_get_child(ir_cat_btns[c], 0);
+        if (l) lv_obj_set_style_text_color(l, on ? theme_accent_color : COLOR_GREY, 0);
+    }
+
+    if (ir_keys_box) {
+        if (is_ac) lv_obj_add_flag(ir_keys_box, LV_OBJ_FLAG_HIDDEN);
+        else       lv_obj_clear_flag(ir_keys_box, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (ir_ac_box) {
+        if (is_ac) lv_obj_clear_flag(ir_ac_box, LV_OBJ_FLAG_HIDDEN);
+        else       lv_obj_add_flag(ir_ac_box, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (!is_ac) {
+        IrKey keys[12];
+        int n = IrCatalog::keysForCategory(cat, keys, 12);
+        for (int i = 0; i < 12; i++) {
+            if (!ir_key_lbls[i]) continue;
+            const char *txt = "";
+            int slot = -1;
+            if (i < n) {
+                txt = IrCatalog::keyShort(keys[i]);
+                slot = IrRemote::slotFor(keys[i]);
+            }
+            char line[20];
+            snprintf(line, sizeof(line), "%s%s", txt,
+                     (slot >= 0) ? " *" : "");   // * = sinal copiado ligado
+            lv_label_set_text(ir_key_lbls[i], line);
+        }
+    } else if (lbl_ir_ac) {
+        snprintf(buf, sizeof(buf), "%s %dC %s fan=%s swing=%s",
+                 IrRemote::acOn() ? "LIGADO" : "OFF", IrRemote::acTemp(),
+                 IrCatalog::acModeName(IrRemote::acMode()),
+                 IrCatalog::acFanName(IrRemote::acFan()),
+                 IrCatalog::acSwingName(IrRemote::acSwing()));
+        lv_label_set_text(lbl_ir_ac, buf);
+    }
+
+    if (lbl_ir_blast) {
+        bool tx_ok = IrRemote::txReady();
+        if (IrRemote::blastActive())
+            snprintf(buf, sizeof(buf), "blast %d/%d %s", IrRemote::blastProgress(),
+                     IrRemote::blastTotal(), IrRemote::blastLabel());
+        else if (tx_ok)
+            buf[0] = 0;
+        else
+            snprintf(buf, sizeof(buf), "BLAST -- (emissor indisponivel)");
+        lv_label_set_text(lbl_ir_blast, buf);
+        lv_obj_set_style_text_color(lbl_ir_blast,
+            tx_ok ? COLOR_AMBER : COLOR_RED, 0);
+    if (btn_ir_blast) {
+        bool tx_ok = IrRemote::txReady();
+        lv_obj_set_style_opa(btn_ir_blast, tx_ok ? LV_OPA_COVER : 0.35f, 0);
+        lv_obj_set_style_bg_color(btn_ir_blast,
+            tx_ok ? COLOR_CARD_BG : COLOR_CARD_BORDER, 0);
+        lv_obj_t *l = lv_obj_get_child(btn_ir_blast, 0);
+        if (l) {
+            if (tx_ok) {
+                lv_label_set_text(l, IrRemote::blastActive() ? "PARAR BLAST" : "BLAST POWER");
+            } else {
+                lv_label_set_text(l, "BLAST --");
+            }
+        }
+        lv_obj_set_style_border_color(btn_ir_blast,
+            tx_ok ? COLOR_CARD_BORDER : COLOR_RED, 0);
+    }
+    if (btn_ir_blast_stop) {
+        if (IrRemote::txReady() && IrRemote::blastActive())
+            lv_obj_clear_flag(btn_ir_blast_stop, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_add_flag(btn_ir_blast_stop, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_bg_color(btn_ir_blast_stop,
+            IrRemote::txReady() ? COLOR_CARD_BG : COLOR_CARD_BORDER, 0);
+        lv_obj_set_style_border_color(btn_ir_blast_stop,
+            IrRemote::txReady() ? COLOR_CARD_BORDER : COLOR_RED, 0);
+    }
+    if (sw_ir_listen) {
+        bool rx_ok = IrRemote::rxReady();
+        if (IrRemote::isListening())
+            lv_obj_add_state(sw_ir_listen, LV_STATE_CHECKED);
+        else
+            lv_obj_remove_state(sw_ir_listen, LV_STATE_CHECKED);
+        lv_obj_set_style_opa(sw_ir_listen, rx_ok ? LV_OPA_COVER : 0.35f, 0);
+        lv_obj_set_style_border_color(sw_ir_listen,
+            rx_ok ? COLOR_CARD_BORDER : COLOR_RED, 0);
+    }
+
+    // ---- Tile 9: IR COPIAR --------------------------------------------------
+    if (lbl_ir_copy_state) {
+        if (IrRemote::isCopyArmed())
+            snprintf(buf, sizeof(buf),
+                     "COPIA ARMADA — aponte o controle original e aperte a tecla");
+        else if (IrRemote::hasLast())
+            snprintf(buf, sizeof(buf), "Sinal capturado pronto para SALVAR");
+        else
+            snprintf(buf, sizeof(buf), "Modo copia desarmado");
+        lv_label_set_text(lbl_ir_copy_state, buf);
+    }
+    if (lbl_ir_copy_last)
+        lv_label_set_text(lbl_ir_copy_last, IrRemote::lastText().c_str());
+
+    if (lbl_ir_list_hdr) {
+        int n = 0;
+        for (int i = 0; i < IrRemote::MAX_LEARNED; i++)
+            if (IrRemote::learned(i)) n++;
+        snprintf(buf, sizeof(buf), "APRENDIDOS (%d/%d)", n, IrRemote::MAX_LEARNED);
+        lv_label_set_text(lbl_ir_list_hdr, buf);
+    }
+    if (lbl_ir_list[0]) {
+        int shown = 0;
+        int page_start = ir_page * 4;
+        int idx = 0;
+        for (int i = 0; i < IrRemote::MAX_LEARNED && shown < 4; i++) {
+            const IrSignal *s = IrRemote::learned(i);
+            if (!s) continue;
+            if (idx >= page_start && idx < page_start + 4) {
+                char line[96];
+                snprintf(line, sizeof(line), "%s#%d %s | %s | %ub",
+                         (i == ir_sel) ? "> " : "   ", i, s->name,
+                         typeToString(s->proto).c_str(), (unsigned)s->bits);
+                lv_label_set_text(lbl_ir_list[shown], line);
+                lv_obj_set_style_text_color(lbl_ir_list[shown],
+                    (i == ir_sel) ? COLOR_GREEN : COLOR_WHITE, 0);
+                shown++;
+            }
+            idx++;
+        }
+        for (; shown < 4; shown++) lv_label_set_text(lbl_ir_list[shown], "");
+    }
+    if (lbl_ir_list[3]) {}
+    if (lbl_ir_bind_key) {
+        if (!IrRemote::txReady()) {
+            lv_label_set_text(lbl_ir_bind_key, "TX --");
+            return;
+        }
+        IrKey keys[12];
+        int n = IrCatalog::keysForCategory(cat, keys, 12);
+        if (n > 0) {
+            int ki = ir_bind_key_idx % n;
+            int slot = IrRemote::slotFor(keys[ki]);
+            snprintf(buf, sizeof(buf), "tecla: %s%s", IrCatalog::keyName(keys[ki]),
+                     (slot >= 0) ? " [ligada]" : "");
+            lv_label_set_text(lbl_ir_bind_key, buf);
+        }
+    }
+    if (lbl_ir_list[0]) {}
 }
 
 void PwnUI::showBootSplash() {
@@ -1865,7 +2601,17 @@ void PwnUI::init() {
     lv_obj_set_style_bg_color(t7, COLOR_AMOLED_BG, 0);
     create_tile_settings(t7);
 
-    // Indicador de páginas (8 pontos) na base da tela — não intercepta toques
+    // Tile 8: IR REMOTE (emissor: catalogo de marcas + ar-condicionado)
+    lv_obj_t *t8 = lv_tileview_add_tile(tileview, 8, 0, LV_DIR_HOR);
+    lv_obj_set_style_bg_color(t8, COLOR_AMOLED_BG, 0);
+    create_tile_ir_remote(t8);
+
+    // Tile 9: IR COPIAR (receptor: aprendizado/salvar/reenviar/bind)
+    lv_obj_t *t9 = lv_tileview_add_tile(tileview, 9, 0, LV_DIR_HOR);
+    lv_obj_set_style_bg_color(t9, COLOR_AMOLED_BG, 0);
+    create_tile_ir_copy(t9);
+
+    // Indicador de páginas (10 pontos) na base da tela — não intercepta toques
     dots_row = lv_obj_create(screen);
     lv_obj_remove_style_all(dots_row);
     lv_obj_set_size(dots_row, 368, 14);
@@ -1894,7 +2640,7 @@ void PwnUI::init() {
     // Mostra o Splash screen cinematográfico
     showBootSplash();
 
-    Serial.println("[PwnUI] Sistema visual completo com 8 telas (pet, wifi, ble, red, capturas, hardware, relogio, config)!");
+    Serial.println("[PwnUI] Sistema visual completo com 10 telas (pet, wifi, ble, red, capturas, hardware, relogio, config, ir remote, ir copiar)!");
 }
 
 // Sincroniza o tile ativo (quando o usuario desliza com o dedo, current_tile
@@ -1923,6 +2669,7 @@ void PwnUI::update() {
     updateStatusBar();
     updatePetStats();
     sync_active_tile_dots();
+    ir_update_labels();      // tiles 8/9: decode ao vivo, marca, AC, lista copiada
 
     // Info do PMU (Tile 5: Hardware & IMU)
     if (lbl_pmu_info) {

@@ -1,0 +1,54 @@
+﻿30: static bool     _ready         = false;
+31: static bool     _listening     = false;
+32: static bool     _rx_disabled   = false;
+41: static bool      _has_last        = false;
+44: static bool      _copy_armed      = false;
+46: static bool      _copy_ready      = false;
+58: static bool _ac_power = false;
+60: static bool _ac_prev_set = false;
+73: static bool _cfg_dirty  = false;
+77: static bool       _blast_on = false;
+123: static bool sdReady() {
+160: static bool acSend();
+161: static bool acSendPower(bool on);
+166: void IrRemote::init() {
+214: bool IrRemote::isReady() { return _ready; }
+216: bool IrRemote::listen(bool on) {
+232: bool IrRemote::isListening() { return _listening; }
+234: void IrRemote::armCopy(bool on) {
+242: bool IrRemote::isCopyArmed() { return _copy_armed; }
+243: bool IrRemote::hasLast()     { return _has_last; }
+245: uint32_t IrRemote::captureCount() { return _capture_count; }
+246: uint32_t IrRemote::lastCaptureMs() { return _last_capture_ms; }
+247: bool IrRemote::busy() { return _tx_busy_until && (int32_t)(millis() - _tx_busy_until) < 0; }
+252: void IrRemote::poll() {
+302: void IrRemote::tick() {
+347: String IrRemote::lastText() {
+365: String IrRemote::lastDetail() {
+381: bool IrRemote::sendSignal(const IrSignal& s, uint8_t repeats) {
+402: bool IrRemote::replayLast() {
+407: bool IrRemote::sendHex(decode_type_t proto, uint64_t value, uint16_t bits) {
+417: bool IrRemote::sendRawList(const uint16_t* buf, uint16_t len, uint16_t khz) {
+427: bool IrRemote::sendKey(int brandIdx, IrKey key) {
+485: bool IrRemote::brandHasCodes() {
+492: void IrRemote::setCategory(int cat) {
+502: void IrRemote::setBrandIdx(int idx) {
+513: void IrRemote::cycleBrand(int delta) {
+520: static bool acSend() {
+552: static bool acSendPower(bool on) {
+557: bool IrRemote::acOn()    { return _ac_power; }
+573: void IrRemote::acSetOn(bool on) {
+579: void IrRemote::acSetTemp(int tempC) {
+588: void IrRemote::acCycleMode(int delta) {
+595: void IrRemote::acCycleFan(int delta) {
+602: void IrRemote::acCycleSwing(int delta) {
+609: String IrRemote::acStateText() {
+622: int IrRemote::slotFor(IrKey key) {
+630: bool IrRemote::bindLearned(int i, IrKey key) {
+657: bool IrRemote::saveProfiles() {
+683: bool IrRemote::loadProfiles() {
+745: void IrRemote::blastStart(IrCategory cat) {
+758: void IrRemote::blastStop() {
+770: bool IrRemote::blastActive()   { return _blast_on; }
+778: String IrRemote::statusText() {
+823: void IrRemote::handleCommand(const String& rawLine) {

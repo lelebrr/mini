@@ -16,6 +16,7 @@ meta da reescrita IDF SENTINEL-S3); tudo roda no loop principal + callbacks.
 | `WpsBlue` / `WpsRed` | WPS: inventário BLUE / enrollee RED de laboratório |
 | `EspNowScan` | Inventário ESP-NOW (BLUE, passivo): detector + peers + relatório |
 | `PwnBLE` | Scan GAP BLE (Bluedroid); alimenta `BleBlue` com o AD cru |
+| `IrRemote` + `IrCatalog` | **IR**: receptor (copiar) + emissor (catálogo de marcas, AC via `IRac`, blast) |
 | `BleBlue` | Inventário BLE BLUE: parser de AD, vendor, endereço, relatório |
 | `BleIds` | IDS BLE (BLUE): spam, HID, stalker+IMU, Flipper, baseline, foxhunt |
 | `BleGatt` | GATT audit BLE (BLUE, só allowlist): enumerar + write exposta |
@@ -44,8 +45,8 @@ meta da reescrita IDF SENTINEL-S3); tudo roda no loop principal + callbacks.
 ## Loop principal
 
 `lv_timer_handler` → `WiFiTools::flush` → **`WpsBlue::poll`** → **`wpsSerialPoll`**
-→ WebUI/portal → botão/shake → tarefas por segundo (`PwnPet`, `Gamification`,
-`PwnPower`, `PwnAttack`, **`WpsRed::tick`**, `PwnSleep`, `PwnUI`) → scan BLE
+→ **`IrRemote::poll`** → WebUI/portal → botão/shake → tarefas por segundo (`PwnPet`, `Gamification`,
+`PwnPower`, `PwnAttack`, **`WpsRed::tick`**, `BleIds::tick`, **`IrRemote::tick`**, `PwnSleep`, `PwnUI`) → scan BLE
 periódico → persistência 60 s → `esp_task_wdt_reset`.
 
 ## Persistência (raiz do cartão SD)
@@ -60,4 +61,7 @@ periódico → persistência 60 s → `esp_task_wdt_reset`.
 /reports/wps_inventory.md  inventário WPS (BLUE)
 /wps/baseline.jsonl        baseline WPS por BSSID
 /logs/wps_audit.jsonl      auditoria RED WPS
+/ir/remotes.json           perfis de controles IR (binds tecla -> slot)
+/ir/last.json              ultimo sinal IR capturado
+/ir/learned/slotNN.json    sinais IR copiados (ate 24)
 ```

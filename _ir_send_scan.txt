@@ -1,0 +1,8 @@
+﻿16: #include "IRtimer.h"
+112: /// An ESP8266 RTOS watch-dog timer friendly version of delayMicroseconds().
+168: IRtimer usecTimer = IRtimer();
+171: uint32_t elapsed = usecTimer.elapsed();
+187: elapsed = usecTimer.elapsed();  // Update & recache the actual elapsed time.
+214: IRtimer usecTimer = IRtimer();  // Start a timer *just* before we do the call.
+216: uint32_t timeTaken = usecTimer.elapsed();  // Record the time it took.
+361: IRtimer usecs = IRtimer();

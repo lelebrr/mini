@@ -1,0 +1,3 @@
+﻿2322: // Tileview com 8 Tiles
+2366: create_tile_settings(t7);
+2397: Serial.println("[PwnUI] Sistema visual completo com 8 telas (pet, wifi, ble, red, capturas, hardware, relogio, config)!");

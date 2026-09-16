@@ -37,6 +37,7 @@
 #include "BleGatt.h"
 #include "EspNowScan.h"
 #include "core/PwnBLE.h"
+#include "IrRemote.h"      // subsistema IR (receptor + emissor)
 
 #ifndef BLACK
 #define BLACK 0x0000
@@ -146,7 +147,9 @@ static void initSD() {
     Serial.printf("[SD] OK — %lluMB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     const char *dirs[] = {"/arquivos_cartao_sd", "/arquivos_cartao_sd/voice",
                           "/arquivos_cartao_sd/tts", "/arquivos_cartao_sd/evil_portal",
-                          "/capturas", "/fila_envio", "/tts"};
+                          "/capturas", "/fila_envio", "/tts",
+                          // IR (receptor/emissor): sinais aprendidos + perfis
+                          "/ir", "/ir/learned"};
     for (const char *d : dirs) if (!SD_MMC.exists(d)) SD_MMC.mkdir(d);
 }
 
@@ -398,7 +401,11 @@ static void wpsSerialPoll() {
     while (Serial.available()) {
         char c = (char)Serial.read();
         if (c == '\n' || c == '\r') {
-            if (buf.length()) { wpsHandleCommand(buf); bleHandleCommand(buf); espnowHandleCommand(buf); buf = ""; }
+            if (buf.length()) {
+                wpsHandleCommand(buf); bleHandleCommand(buf); espnowHandleCommand(buf);
+                IrRemote::handleCommand(buf);      // console: ir status|listen|send|key|ac|copy|save|list|replay|bind|blast
+                buf = "";
+            }
         } else if (buf.length() < 96) buf += c;
     }
 }
@@ -435,6 +442,7 @@ void setup() {
     PwnPet::init();
     FaceHandler::init();
     AudioHandler::init();
+    IrRemote::init();      // IR: receptor (GPIO18) + emissor (GPIO47)
     PwnUI::init();
     PwnAttack::init();
     PwnVoice::init();
@@ -496,6 +504,7 @@ void loop() {
     WiFiTools::flush();
     WpsBlue::poll();      // parse dos IEs WPS coletados
     EspNowScan::poll();   // parse dos frames ESP-NOW coletados
+    IrRemote::poll();     // decode IR (não bloqueante; RX mute durante TX)
     // foxhunt BLE: beep com cadencia proporcional ao RSSI do alvo
     static uint32_t last_fox_beep = 0;
     if (BleIds::foxhuntActive()) { int iv = BleIds::foxhuntBeepIntervalMs();
@@ -520,6 +529,7 @@ void loop() {
         PwnAttack::tick();
         WpsRed::tick();          // maquina de estados RED WPS (timeouts/stops)
         BleIds::tick();          // IDS BLE: decai janelas de spam / movimento
+        IrRemote::tick();        // IR: timeout do modo copia, blast, persistencia
         if (g_ble_alert) { g_ble_alert = false; PwnUI::showAlert(g_ble_alert_msg, g_ble_alert_color); }
         PwnSleep::tick();           // economia de energia
         FaceHandler::setEnabled(!PwnSleep::isScreenOff());  // pausa a animação c/ tela off

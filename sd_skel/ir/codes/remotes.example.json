@@ -1,0 +1,15 @@
+{
+  "_exemplo": "perfil de controles (o firmware salva aqui os binds tecla -> slot)",
+  "current": 0,
+  "category": 0,
+  "brand": "Samsung",
+  "profiles": [
+    {
+      "name": "Controle 1",
+      "binds": [
+        { "key": "POWER", "slot": 0 },
+        { "key": "VOL +", "slot": 1 }
+      ]
+    }
+  ]
+}

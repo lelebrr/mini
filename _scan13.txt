@@ -1,0 +1,5 @@
+﻿132: static uint32_t last_update = 0;
+1658: lv_label_set_text(lbl_about, "Mini Lele v2.1 • 8 telas\nDeslize ou use o botao BOOT para navegar");
+2427: void PwnUI::update() {
+2431: if (millis() - last_update < 300) return;
+2432: last_update = millis();

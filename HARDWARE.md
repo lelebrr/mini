@@ -19,3 +19,8 @@ Detalhes: [FULL_HARDWARE.md](FULL_HARDWARE.md), [docs/PINOUT_AND_REV.md](docs/PI
 | LED RGB | GPIO38 (Neopixel WS2812 via RMT) |
 | ARM físico (WPS RED) | GPIO17 padrão no build Arduino (GPIO9 é I2S_BCLK); ajustável via `-DWPS_ARM_GPIO` |
 | BOOT | GPIO0 |
+| IR receptor (TSOP 38 kHz) | GPIO18 (`IR_RX_GPIO`) |
+| IR emissor (LED 940 nm + transistor) | GPIO47 (`IR_TX_GPIO`) |
+
+> Livres também: GPIO13 e GPIO48 (alternativas para RX/TX); GPIO39–42 são
+> JTAG. Detalhes, BOM e esquema em [docs/IR.md](docs/IR.md).

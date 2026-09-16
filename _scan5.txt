@@ -1,0 +1,33 @@
+﻿typedef volatile irparams_t atomic_irparams_t;
+
+/// Results from a data match
+typedef struct {
+  bool success;   // Was the match successful?
+  uint64_t data;  // The data found.
+  uint16_t used;  // How many buffer positions were used.
+} match_result_t;
+
+// Classes
+
+/// Results returned from the decoder
+class decode_results {
+ public:
+  decode_type_t decode_type;  // NEC, SONY, RC5, UNKNOWN
+  // value, address, & command are all mutually exclusive with state.
+  // i.e. They MUST NOT be used at the same time as state, so we can use a union
+  // structure to save us a handful of valuable bytes of memory.
+  union {
+    struct {
+      uint64_t value;    // Decoded value
+      uint32_t address;  // Decoded device address.
+      uint32_t command;  // Decoded command.
+    };
+    uint8_t state[kStateSizeMax];  // Multi-byte results.
+  };
+  uint16_t bits;              // Number of bits in decoded value
+  atomic_uint16_t *rawbuf;    // Raw intervals in .5 us ticks
+  uint16_t rawlen;            // Number of records in rawbuf.
+  bool overflow;
+  bool repeat;  // Is the result a repeat code?
+};
+

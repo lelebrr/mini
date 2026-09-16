@@ -36,6 +36,12 @@ Firmware cooperativo (`setup()/loop()` Arduino), UI LVGL em tiles, com:
     GATT audit read-only só-allowlist (enumerar + marcar write exposta).
   - **WPS (novo)**: parser do IE WPS, inventário, chip de higiene
     **WPS-ON/WPS-LOCKED**, baseline com alerta, relatório `wps_inventory.md`.
+  - **IR / controles remotos (novo)**: receptor (GPIO18) para copiar qualquer
+    controle e emissor (GPIO47) com catálogo pré-configurado — TV, som,
+    projetor, ventilador, luz e **70+ protocolos de ar-condicionado com estado
+    completo** (temperatura/modo/ventilação/swing). Modo cópia com 24 slots no
+    SD, blast POWER para descobrir a marca, bind tecla→sinal e console `ir`.
+    Detalhes em [docs/IR.md](docs/IR.md).
 - **Ofensivo (Ataques)**:
   - Evil Portal: SoftAP + captive portal (HTML do cartão) com captura de
     credenciais.
@@ -85,6 +91,9 @@ O firmware monta o cartão e abre arquivos **relativos à raiz do cartão**
 /logs/wps_audit.jsonl     auditoria de toda tentativa RED WPS
 /portals/lab_basic/       HTML do captive portal
 /scripts/hid/             scripts Ducky (uso futuro/HID)
+/ir/remotes.json          perfis de controles IR (binds tecla → slot)
+/ir/last.json             último sinal IR capturado
+/ir/learned/slotNN.json   sinais IR copiados (até 24)
 ```
 
 Esqueleto pronto em [sd_skel/](sd_skel/).
@@ -100,6 +109,7 @@ Esqueleto pronto em [sd_skel/](sd_skel/).
 | [docs/BLE.md](docs/BLE.md) | BLE: inventário BLUE (parser AD + vendor) + IDS + GATT audit |
 | [docs/ESPNOW.md](docs/ESPNOW.md) | ESP-NOW: inventário BLUE (passivo) |
 | [HARDWARE.md](HARDWARE.md) / [FULL_HARDWARE.md](FULL_HARDWARE.md) | Pinagem |
+| [docs/IR.md](docs/IR.md) | IR: receptor + emissor, mapa de pinos, BOM, menus, comandos |
 | [DISPLAY_GUIDE.md](DISPLAY_GUIDE.md) | Display e touch (inclui fix do FT3168) |
 | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | Módulos, loop, boot, persistência |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Limitações técnicas |

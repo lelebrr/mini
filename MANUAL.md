@@ -6,11 +6,54 @@ console de comandos WPS via serial (115200).
 ## Interface (LVGL)
 
 - Barra de status: modo (BLUE), bateria, Wi-Fi, BLE, SD, temperatura.
-- Tiles: **HOME / WiFi / BLE / Ataques / Captura / Config**.
+- Tiles: **HOME / WiFi / BLE / Ataques / Captura / Config / IR REMOTE / IR COPIAR**
+  (10 telas; as duas últimas são o subsistema de controles remotos).
 - **Botão BOOT (GPIO0)**: clique curto = próximo tile / acorda tela; segurar
   (>1,2 s) = deep sleep.
 - **Toque**: navega e interage; qualquer toque acorda a tela.
 - **Chacoalhar** (IMU): interage com o pet.
+
+## Controles remotos (IR)
+
+Hardware (ver [docs/IR.md](docs/IR.md)): receptor TSOP 38 kHz no **GPIO18** e
+emissor LED 940 nm no **GPIO47** (ambos configuráveis no `platformio.ini`).
+
+### Tile IR REMOTE (emissor)
+
+- **Categorias**: TV, ar-condicionado, som, projetor, ventilador, luz.
+- **Marcas pré-configuradas**: navegue com `<` `>` (Samsung, LG, Sony,
+  Panasonic, Philips, JVC, Daikin, Gree, Midea, Consul, Fujitsu, Hitachi,
+  Mitsubishi, TCL, Carrier, Hisense… — mais de 70 protocolos de AC).
+- **Teclas**: POWER/VOL±/CH±/MUTE/MENU/OK/setas por categoria; no
+  ar-condicionado o painel muda para PWR/TEMP±/MODO/VENT/SWING/SLEEP com o
+  estado completo do aparelho.
+- **BLAST POWER**: envia o POWER de todas as marcas, uma por vez — pare quando
+  o aparelho reagir e a marca fica selecionada.
+- Uma tecla marcada com `*` usa o **sinal copiado** ligado a ela (tem
+  prioridade sobre o catálogo).
+
+### Tile IR COPIAR (modo cópia)
+
+1. **ARMAR COPIA** → aponte o controle original para o receptor e aperte a tecla.
+2. **REPETIR** confere o sinal; **SALVAR** grava em `/ir/learned/` (24 slots).
+3. **BIND** liga o sinal a uma tecla do grid do tile IR REMOTE.
+4. Console equivalente: `ir copy` · `ir save <nome>` · `ir list` ·
+   `ir replay N` · `ir bind N <tecla>` · `ir del N`.
+
+### Console serial (115200)
+
+```
+ir                                   status completo
+ir listen on|off                     receptor on/off
+ir decode                            dump legível do último sinal
+ir send <proto> <hex>                ex.: ir send nec 0x20DF10EF
+ir raw 9000,4500,560,... [@38]       timings crus
+ir brand <cat> <marca>               ex.: ir brand tv samsung
+ir key <tecla>                       ex.: ir key power
+ir ac on|off|temp N|mode|fan|swing   ar-condicionado
+ir blast <cat|stop>                  varredura de POWER
+ir profile save|load                 perfis
+```
 
 ## Pet / gamification
 
@@ -93,4 +136,4 @@ de estágio. Estado salvo em `/pwn_pet_save.json` e `/game_stats.bin`.
 
 ## Referências
 
-[README.md](README.md) · [docs/WPS.md](docs/WPS.md) · [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) · [docs/DEVICE_TEST.md](docs/DEVICE_TEST.md)
+[README.md](README.md) · [docs/WPS.md](docs/WPS.md) · [docs/IR.md](docs/IR.md) · [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) · [docs/DEVICE_TEST.md](docs/DEVICE_TEST.md)

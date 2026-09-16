@@ -41,6 +41,19 @@ Audio: MCLK=16, BCLK=9, WS=45, DO=8, DI=10, PA=46
 LED: GPIO38 (Neopixel)
 ARM: GPIO9 (contrato SENTINEL-S3/IDF)
 BOOT: GPIO0
+IR: RX=GPIO18 (receptor), TX=GPIO47 (emissor) — ajustavel via `-DIR_RX_GPIO`/`-DIR_TX_GPIO`
+
+## GPIO livres (expansao)
+
+| GPIO | Livre? | Nota |
+|------|--------|------|
+| 13 | sim | alternativa RX/TX IR |
+| 18 | sim | **receptor IR (padrao)** |
+| 47 | sim | **emissor IR (padrao)** |
+| 48 | sim | alternativa |
+| 39–42 | sim* | são MTCK/MTDO/MTDI/MTMS (JTAG) |
+
+Nao usar: 26–32 (flash), 33–37 (PSRAM OPI), 19/20 (USB), 43/44 (UART0).
 
 > Nota (build Arduino "Mini Lele"): GPIO9 e usado por I2S_BCLK, entao o gate
 > ARM do WPS RED usa **GPIO17** por padrao (ajustavel via `-DWPS_ARM_GPIO=<pino>`

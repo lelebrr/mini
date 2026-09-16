@@ -1,0 +1,5 @@
+﻿  void sendZepeal(const uint64_t data,
+                  const uint16_t nbits = kZepealBits,
+                  const uint16_t repeat = kZepealMinRepeat);
+#endif  // SEND_ZEPEAL
+#if SEND_VOLTAS

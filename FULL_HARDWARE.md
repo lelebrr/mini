@@ -31,6 +31,14 @@ P0=LCD_RST, P1=TP_RST, P2=perifericos, P6=audio, P7=SD_CS
 
 ## LED RGB - GPIO38 Neopixel WS2812 via RMT
 
+## IR (receptor + emissor)
+- Receptor: TSOP38238/VS1838B (38 kHz) em **GPIO18** (`IR_RX_GPIO`)
+- Emissor: LED 940 nm + transistor NPN em **GPIO47** (`IR_TX_GPIO`)
+- Biblioteca: IRremoteESP8266 >= 2.9.0 (TX = PWM por software, RX = timer de
+  hardware + GPIO — **sem uso de RMT**, sem conflito com o WS2812)
+- Livres como alternativa: GPIO13 e GPIO48 (GPIO39-42 são JTAG)
+- Pinos e BOM em [docs/IR.md](docs/IR.md)
+
 ## Referencias
 - [HARDWARE.md](HARDWARE.md)
 - [docs/PINOUT_AND_REV.md](docs/PINOUT_AND_REV.md)

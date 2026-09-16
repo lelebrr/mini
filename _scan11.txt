@@ -1,0 +1,6 @@
+﻿199: static lv_obj_t *lbl_ti_cap = nullptr;
+200: static lv_obj_t *lbl_ti_hw = nullptr;
+201: static lv_obj_t *lbl_ti_cfg = nullptr;
+1198: lbl_ti_cap = title;
+1276: lbl_ti_hw = title;
+1499: lbl_ti_cfg = title;

@@ -1,0 +1,135 @@
+﻿24: #if defined(ESP32)
+43: #if defined(ESP32)
+45: #endif  // ESP32
+51: // code on ESP32
+61: static ETSTimer timer;
+64: #if defined(ESP32)
+67: #define _ESP32_ARDUINO_CORE_V3PLUS
+69: // We need a horrible timer hack for ESP32 Arduino framework < v2.0.0
+70: #if !defined(_ESP32_ARDUINO_CORE_V2PLUS)
+74: #define _ESP32_ARDUINO_CORE_V2PLUS false
+77: // using an old ESP32 core, so we need the hack.
+78: #define _ESP32_ARDUINO_CORE_V2PLUS true
+80: #endif  // !defined(_ESP32_ARDUINO_CORE_V2PLUS)
+82: #if _ESP32_ARDUINO_CORE_V2PLUS
+84: // https://github.com/espressif/arduino-esp32/blob/6b0114366baf986c155e8173ab7c22bc0c5fcedc/cores/esp32/esp32-hal-timer.c#L28-L58
+85: // These are needed to be able to directly manipulate the timer registers from
+102: /*Timer clock (T0/1_clk) pre-scale value.*/
+104: /*When set  timer 0/1 auto-reload at alarming is enabled*/
+106: /*When set  timer 0/1 time-base counter increment.
+107: When cleared timer 0 time-base counter decrement.*/
+109: /*When set  timer 0/1 time-base counter is enabled*/
+114: /*Register to store timer 0/1 time-base counter current value lower 32
+117: /*Register to store timer 0 time-base counter current value higher 32
+120: /*Write any value will trigger a timer 0 time-base counter value update
+121: (timer 0 current value will be stored in registers above)*/
+123: /*Timer 0 time-base counter value lower 32 bits that will trigger the
+126: /*Timer 0 time-base counter value higher 32 bits that will trigger the
+129: /*Lower 32 bits of the value that will load into timer 0 time-base counter*/
+131: /*higher 32 bits of the value that will load into timer 0 time-base
+134: /*Write any value will trigger timer 0 time-base counter reload*/
+135: } hw_timer_reg_t;
+137: typedef struct hw_timer_s {
+138: hw_timer_reg_t * dev;
+141: uint8_t timer;
+143: } hw_timer_t;
+144: #endif  // _ESP32_ARDUINO_CORE_V2PLUS / End of Horrible Hack.
+147: static hw_timer_t *timer = NULL;
+149: #endif  // ESP32
+150: using _IRrecv::timer;
+154: #if defined(ESP32)
+156: #endif  // ESP32
+161: #if defined(ESP32)
+163: #endif  // ESP32
+169: /// Interrupt handler for when the timer runs out.
+176: #if defined(ESP32)
+177: /// Interrupt handler for when the timer runs out.
+179: /// @note ESP32 version
+183: #endif  // ESP32
+188: #if defined(ESP32)
+190: #endif  // ESP32
+200: os_timer_disarm(&timer);
+233: os_timer_arm(&timer, params.timeout, ONCE);
+235: #if defined(ESP32)
+238: #if _ESP32_ARDUINO_CORE_V2PLUS
+240: //   `timerWrite(timer, 0);`
+245: // @see https://github.com/espressif/arduino-esp32/blob/6b0114366baf986c155e8173ab7c22bc0c5fcedc/cores/esp32/esp32-hal-timer.c#L106-L110
+246: timer->dev->load_high = static_cast<uint32_t>(0);
+247: timer->dev->load_low = static_cast<uint32_t>(0);
+248: timer->dev->reload = 1;
+250: //   `timerAlarmEnable(timer);`
+252: // @see https://github.com/espressif/arduino-esp32/blob/6b0114366baf986c155e8173ab7c22bc0c5fcedc/cores/esp32/esp32-hal-timer.c#L176-L178
+253: timer->dev->config.alarm_en = 1;
+254: #elif defined(_ESP32_ARDUINO_CORE_V3PLUS)
+255: // For ESP32 core version 3.x, replace `timerAlarmEnable`
+256: timerWrite(timer, 0);
+258: timerAlarm(timer, alarm_value, false, 0);
+259: #else  // !_ESP32_ARDUINO_CORE_V3PLUS
+260: timerWrite(timer, 0);
+261: timerAlarmEnable(timer);
+262: #endif  // _ESP32_ARDUINO_CORE_V2PLUS
+263: #endif  // ESP32
+279: /// @param[in] timer_num Nr. of the ESP32 timer to use. (0 to 3) (ESP32 Only)
+280: ///   or (0 to 1) (ESP32-C3)
+281: #if defined(ESP32)
+284: const uint8_t timer_num) {
+285: // Ensure we use a valid timer number.
+286: _timer_num = std::min(timer_num,
+288: #ifdef SOC_TIMER_GROUP_TOTAL_TIMERS
+289: SOC_TIMER_GROUP_TOTAL_TIMERS - 1));
+290: #else  // SOC_TIMER_GROUP_TOTAL_TIMERS
+292: #endif  // SOC_TIMER_GROUP_TOTAL_TIMERS
+293: #else  // ESP32
+308: #endif  // ESP32
+348: /// timers or interrupts used.
+362: // ESP32's seem to require explicitly setting the GPIO to INPUT etc.
+371: #if defined(ESP32)
+372: // Initialise the ESP32 timer.
+373: #if defined(_ESP32_ARDUINO_CORE_V3PLUS)
+374: // Use newer timerBegin signature for ESP32 core version 3.x
+375: timer = timerBegin(1000000);  // Initialize with 1MHz (1us per tick)
+376: #else  // _ESP32_ARDUINO_CORE_V3PLUS
+378: timer = timerBegin(_timer_num, 80, true);
+379: #endif  // _ESP32_ARDUINO_CORE_V3PLUS
+381: // Ensure the timer is successfully initialized
+383: if (timer == NULL) {
+384: DPRINT("FATAL: Unable enable system timer: ");
+385: DPRINTLN((uint16_t)_timer_num);
+388: assert(timer != NULL);  // Check we actually got the timer.
+389: // Set the timer so it only fires once, and set its trigger in microseconds.
+390: #if defined(_ESP32_ARDUINO_CORE_V3PLUS)
+391: timerWrite(timer, 0);  // Reset the timer for ESP32 core version 3.x
+392: timerAttachInterrupt(timer, &read_timeout);
+393: #else  // _ESP32_ARDUINO_CORE_V3PLUS
+394: timerAlarmWrite(timer, MS_TO_USEC(params.timeout), ONCE);
+397: // See: https://github.com/espressif/arduino-esp32/blob/caef4006af491130136b219c1205bdcf8f08bf2b/cores/esp32/esp32-hal-timer.c#L224-L227
+398: timerAttachInterrupt(timer, &read_timeout, false);
+399: #endif  // _ESP32_ARDUINO_CORE_V3PLUS
+400: #endif  // ESP32
+407: // Initialise ESP8266 timer.
+408: os_timer_disarm(&timer);
+409: os_timer_setfn(&timer, reinterpret_cast<os_timer_func_t *>(read_timeout),
+418: /// Disable any timers and interrupts.
+422: os_timer_disarm(&timer);
+423: #elif defined(_ESP32_ARDUINO_CORE_V3PLUS)
+424: timerWrite(timer, 0);  // Reset the timer
+425: timerDetachInterrupt(timer);
+426: timerEnd(timer);
+427: #elif defined(ESP32)
+428: timerAlarmDisable(timer);
+429: timerDetachInterrupt(timer);
+430: timerEnd(timer);
+431: timer = NULL;  // Cleanup the ESP32 timeout timer.
+432: #endif  // ESP32
+443: #if defined(ESP32)
+445: #endif  // ESP32
+456: #if defined(ESP32)
+457: // Check for ESP32 core version and handle timer functions differently
+458: #if defined(_ESP32_ARDUINO_CORE_V3PLUS)
+459: timerWrite(timer, 0);  // Reset the timer (no need for timerAlarmDisable)
+460: #else  // _ESP32_ARDUINO_CORE_V3PLUS
+461: timerAlarmDisable(timer);
+462: #endif  // _ESP32_ARDUINO_CORE_V3PLUS
+465: #endif  // ESP32
+993: DPRINTLN("Attempting Argo WREM3 decode (Timer)");
+994: if (decodeArgoWREM3(results, offset, kArgo3TimerStateLength * 8, true))
