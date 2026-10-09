@@ -5,9 +5,13 @@
 // higiene, baseline e relatorio. NAO transmite nada. NAO ataca.
 //
 // Fluxo: WiFiTools (modo promiscuo) chama WpsBlue::onFrame() para cada beacon/
-// probe-response. onFrame() faz um check rapido do OUI e enfileira o quadro
+// probe-resp. onFrame() faz um check rapido do OUI e enfileira o quadro
 // cru; WpsBlue::poll() (chamado no loop) faz o parse pesado dos TLVs e atualiza
 // o inventario, a higiene e o baseline.
+//
+// Includes: inclui WpsCommon.h para estruturas e constantes compartilhadas.
+// Classe WpsBlue: inventario WPS passivo, baseline de referencia, higiene,
+// relatorios e alertas. Todos os dados sao lidos-only (apenas observacao).
 //
 #include "WpsCommon.h"
 
@@ -43,7 +47,13 @@ public:
     static void clear();
 
     // ---- Higiene -------------------------------------------------------------
+    // Retorna o nivel de higiene para um BSSID dado.
     static WpsHygiene hygiene(const uint8_t bssid[6]);
+
+    // Estatisticas rapidas
+    static int countWpsOn();
+    static int countWpsLocked();
+    static int countWpsOff();
 
     // ---- Baseline ------------------------------------------------------------
     // Baseline = mapa BSSID -> wps_estava_ligado, persistido no SD.
@@ -64,9 +74,24 @@ public:
     typedef void (*AlertCb)(const char* msg, uint32_t color);
     static void setAlertCallback(AlertCb cb);
 
-    // Estatisticas rapidas
-    static int countWpsOn();
-    static int countWpsLocked();
+    // Novo: alerta para WPS OFF -> ON transicao
+    static void onWpsTransition(const uint8_t bssid[6], bool now_present);
+
+    // ---- Novas funcoes de analise --------------------------------------------
+    // Novo: obtem info WPS para um BSSID
+    static bool getWpsInfo(const uint8_t bssid[6], WpsInfo* out);
+
+    // Novo: verifica se AP tem WPS ativo
+    static bool hasWps(const uint8_t bssid[6]);
+
+    // Novo: obtem canal para um BSSID
+    static int8_t getChannel(const uint8_t bssid[6]);
+
+    // Novo: obtem RSSI para um BSSID
+    static int8_t getRssi(const uint8_t bssid[6]);
+
+    // Novo: verifica se pixie-info aplica-se a um BSSID
+    static bool hasPixieInfo(const uint8_t bssid[6]);
 
 private:
     static WpsApEntry _aps[MAX_APS];
@@ -77,5 +102,4 @@ private:
     static void _applyPixieHeuristic(WpsApEntry* e);
     static void _checkBaseline(WpsApEntry* e, bool was_present, bool now_present);
 };
-
 #endif // WPS_BLUE_H

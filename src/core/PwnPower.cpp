@@ -132,3 +132,62 @@ void PwnPower::setCriticalFlag(bool flag) {
 bool PwnPower::isCritical() {
     return is_critical_flag;
 }
+
+void PwnPower::setBatteryLowThreshold(int mV) {
+    if (!pmu_ok) return;
+    battery_low_threshold_mV = constrain(mV, 2800, 3500);
+    ConfigManager::getInstance()->set("pwr_battery_low_mv", (int64_t)battery_low_threshold_mV);
+}
+
+int PwnPower::getBatteryLowThreshold() {
+    if (!pmu_ok) return 3000;
+    ConfigManager *cfg = ConfigManager::getInstance();
+    if (cfg->has("pwr_battery_low_mv")) return (int)cfg->getInt64("pwr_battery_low_mv", 3000);
+    return battery_low_threshold_mV;
+}
+
+void PwnPower::setChargeVoltage(int mV) {
+    if (!pmu_ok) return;
+    charge_target_voltage_mV = constrain(mV, 3800, 4350);
+    ConfigManager::getInstance()->set("pwr_charge_voltage_mv", (int64_t)charge_target_voltage_mV);
+    if (pmu_ok) pmu.setChargeTargetVoltage(charge_target_voltage_mV);
+}
+
+int PwnPower::getChargeVoltage() {
+    if (!pmu_ok) return 4200;
+    ConfigManager *cfg = ConfigManager::getInstance();
+    if (cfg->has("pwr_charge_voltage_mv")) return (int)cfg->getInt64("pwr_charge_voltage_mv", 4200);
+    return charge_target_voltage_mV;
+}
+
+void PwnPower::setOvercurrentProtection(bool en) {
+    overcurrent_protection_en = en;
+    ConfigManager::getInstance()->set("pwr_oc_protection", en);
+}
+
+bool PwnPower::getOvercurrentProtection() {
+    ConfigManager *cfg = ConfigManager::getInstance();
+    if (cfg->has("pwr_oc_protection")) return cfg->getBool("pwr_oc_protection");
+    return overcurrent_protection_en;
+}
+
+void PwnPower::setRebootOnLowBatt(bool en) {
+    reboot_on_low_batt = en;
+    ConfigManager::getInstance()->set("pwr_reboot_on_low", en);
+}
+
+bool PwnPower::getRebootOnLowBatt() {
+    ConfigManager *cfg = ConfigManager::getInstance();
+    if (cfg->has("pwr_reboot_on_low")) return cfg->getBool("pwr_reboot_on_low");
+    return reboot_on_low_batt;
+}
+
+uint32_t PwnPower::getBootCount() {
+    return boot_count;
+}
+
+void PwnPower::incrementBootCount() {
+    boot_count++;
+    ConfigManager::getInstance()->set("pwr_boot_count", (int64_t)boot_count);
+    rtc_save.boot_count = boot_count;   // preservado em RTC_DATA_ATTR
+}

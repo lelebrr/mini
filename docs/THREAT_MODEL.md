@@ -15,18 +15,24 @@ mais trancada (todo RED sob ARM+PIN+allowlist) é a meta da reescrita IDF.
 > implementado no build Arduino atual.
 
 ## Ofensivo (o que o firmware pode fazer)
-- Evil Portal (SoftAP + captura de credenciais, HTML do cartão)
-- Deauth (se o driver permitir TX 802.11)
+- Evil Portal (SoftAP + captura de credenciais; HTML do SD em
+  `atk_portal_template`, SSID em `atk_portal_ssid`; start/stop auditados)
+- Deauth/disassoc **dirigido**: alvo SEMPRE da allowlist, janela de 30 s
+  (auto-stop), taxa 20–2000 ms, corta se o ARM cair ou o SoC esquentar;
+  falhas de TX repetidas param o ataque (TX RAW pode não existir no driver)
 - OnlineCrack (envio de handshakes a serviço externo)
 - **WPS RED de laboratório**: enrollee PBC/PIN, allowlist + ARM + auditoria,
   *soft-target*, até 5 PINs e para
 
 ## Contrato de segurança — estado real
-- **WPS RED**: trancado (ARM físico GPIO17 + allowlist de BSSID + auditoria;
-  alvo coringa/allowlist vazia = RECUSA).
-- **Evil Portal / deauth / OnlineCrack**: **não** trancados por ARM/PIN/allowlist
-  neste firmware — diferença conhecida vs. a visão SENTINEL-S3. Cabe ao operador
-  usar apenas em ambiente próprio/autorizado.
+- **WPS RED** e **Deauth**: trancados pelo mesmo gate (`RedGate.h`):
+  ARM físico GPIO17 + allowlist de BSSID (`/sd/allowlist/bssid.txt`) +
+  térmico (SoC > 80 °C) + auditoria (`/logs/red_audit.jsonl`). Alvo coringa,
+  allowlist vazia ou ARM ausente = RECUSA (fail-closed).
+- **Evil Portal / OnlineCrack**: **não** trancados por ARM/PIN/allowlist
+  neste firmware — diferença conhecida e deliberada vs. a visão
+  SENTINEL-S3 (o portal é um AP próprio; start/stop são auditados). Cabe ao
+  operador usar apenas em ambiente próprio/autorizado.
 
 ## O WPS RED NÃO faz
 - Brute-force online de PIN / Reaver / registrar-brute

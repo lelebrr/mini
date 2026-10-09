@@ -32,6 +32,8 @@
 #include "FaceHandler.h"
 #include "WpsBlue.h"
 #include "WpsRed.h"
+#include "RedGate.h"       // gates RED compartilhados (ARM + allowlist + termico)
+#include "Deauth.h"        // deauth/disassoc dirigido (RED)
 #include "BleBlue.h"
 #include "BleIds.h"
 #include "BleGatt.h"
@@ -149,7 +151,9 @@ static void initSD() {
                           "/arquivos_cartao_sd/tts", "/arquivos_cartao_sd/evil_portal",
                           "/capturas", "/fila_envio", "/tts",
                           // IR (receptor/emissor): sinais aprendidos + perfis
-                          "/ir", "/ir/learned"};
+                          "/ir", "/ir/learned",
+                          // RED: allowlist (vazia = recusa) + auditorias + relatorios
+                          "/allowlist", "/logs", "/reports", "/wps"};
     for (const char *d : dirs) if (!SD_MMC.exists(d)) SD_MMC.mkdir(d);
 }
 
@@ -461,6 +465,10 @@ void setup() {
     WpsRed::init();
     WpsRed::setStatusCallback([](const char* m, uint32_t c){ PwnUI::showToast(m); });
     WpsRed::loadAllowlist();
+    RedGate::init();                          // mesmo jumper de ARM do WPS RED
+    RedGate::setStatusCallback([](const char* m, uint32_t c){ PwnUI::showToast(m); });
+    Deauth::init();
+    Deauth::setStatusCallback([](const char* m, uint32_t c){ PwnUI::showToast(m); });
     BleBlue::init();   // inventario BLE BLUE
     BleIds::init();
     BleBlue::setObserver(BleIds::onEvent);
@@ -514,6 +522,8 @@ void loop() {
     WebHandler::loop();
     // Portal cativo do ataque (se ativo)
     EvilPortal::loop();
+    // Deauth RED: janela/taxe/gates (rate-limit proprio)
+    Deauth::tick();
 
     // Interação física + botão
     checkShake();

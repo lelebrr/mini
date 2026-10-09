@@ -12,6 +12,8 @@
 #include "EspNowScan.h"
 #include "core/PwnBLE.h"
 #include "EvilPortal.h"
+#include "Deauth.h"
+#include "RedGate.h"
 #include "FaceHandler.h"
 #include "AudioHandler.h"
 #include "IrRemote.h"       // subsistema IR (IrCatalog vem junto)
@@ -36,6 +38,7 @@ extern bool UI_getAccel(float &x, float &y, float &z);
 
 static UITheme current_ui_theme = THEME_CYBERPUNK;
 static int watchface_style = 0; // 0: Cyber, 1: Matrix, 2: Amber, 3: Stealth
+static bool reset_flag = false;
 
 static lv_obj_t *screen = nullptr;
 static lv_obj_t *tileview = nullptr;
@@ -361,12 +364,17 @@ static void btn_ble_clear_cb(lv_event_t *e) {
 // ---- Comando do cartao Deauth (RED, laboratorio) ----------------------------
 static void btn_deauth_toggle_cb(lv_event_t *e) {
     (void)e;
-    deauth_on = !deauth_on;
-    WiFiTools::enableDeauth(deauth_on);
+    WiFiTools::enableDeauth(!deauth_on);        // gates: RedGate (ARM/allowlist/termico)
+    deauth_on = Deauth::isActive();             // estado REAL apos os gates
     if (lbl_deauth_state) {
         lv_label_set_text(lbl_deauth_state, deauth_on ? "ATIVO" : "PARADO");
     }
     AudioHandler::beep(deauth_on ? 900 : 1600, 60);
+    if (!deauth_on && strcmp(Deauth::lastResult(), "OK") != 0) {
+        char b[72];
+        snprintf(b, sizeof(b), "Deauth recusado: %s", Deauth::lastResult());
+        PwnUI::showToast(b);
+    }
 }
 
 // ---- Menu de energia (Desligar / Reiniciar / Apagar tela) ------------------
@@ -465,17 +473,18 @@ static void btn_arm_toggle_cb(lv_event_t *e) {
 // Evento do Evil Portal
 static void btn_portal_toggle_cb(lv_event_t *e) {
     (void)e;
-    if (!EvilPortal::isActive()) {
-        EvilPortal::begin("WiFi_Livre_Conectar");
-        if (lbl_portal_state) lv_label_set_text(lbl_portal_state, "ATIVO (PARAR)");
-        if (btn_portal_state) lv_obj_set_style_bg_color(btn_portal_state, COLOR_RED, 0);
-        AudioHandler::beep(1500, 60);
-        PwnUI::showToast("Portal Cativo iniciado: WiFi_Livre_Conectar");
+    // SSID/template vem do /config.json (atk_portal_ssid / atk_portal_template)
+    bool on = !EvilPortal::isActive();
+    PwnAttack::enableEvilPortal(on);
+    on = EvilPortal::isActive();
+    if (lbl_portal_state) lv_label_set_text(lbl_portal_state, on ? "ATIVO (PARAR)" : "PARADO (LIGAR)");
+    if (btn_portal_state) lv_obj_set_style_bg_color(btn_portal_state, on ? COLOR_RED : COLOR_DARK_GREY, 0);
+    AudioHandler::beep(on ? 1500 : 1000, 60);
+    if (on) {
+        char b[72];
+        snprintf(b, sizeof(b), "Portal iniciado: %s", PwnAttack::getPortalSSID().c_str());
+        PwnUI::showToast(b);
     } else {
-        EvilPortal::stop();
-        if (lbl_portal_state) lv_label_set_text(lbl_portal_state, "PARADO (LIGAR)");
-        if (btn_portal_state) lv_obj_set_style_bg_color(btn_portal_state, COLOR_DARK_GREY, 0);
-        AudioHandler::beep(1000, 60);
         PwnUI::showToast("Portal Cativo desligado.");
     }
 }
@@ -1881,7 +1890,7 @@ static void create_tile_ir_remote(lv_obj_t *tile) {
     lv_label_set_long_mode(_ir_hw_warn, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(_ir_hw_warn, 320);
     lv_obj_set_style_text_color(_ir_hw_warn, COLOR_AMBER, 0);
-    lv_obj_set_style_text_font(_ir_hw_warn, &lv_font_montserrat_11, 0);
+    lv_obj_set_style_text_font(_ir_hw_warn, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_align(_ir_hw_warn, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(_ir_hw_warn, LV_ALIGN_TOP_MID, 0, 4);
 
@@ -1908,7 +1917,7 @@ static void create_tile_ir_remote(lv_obj_t *tile) {
     lv_obj_align(sw_ir_listen, LV_ALIGN_TOP_RIGHT, -2, -2);
     if (IrRemote::isListening()) lv_obj_add_state(sw_ir_listen, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw_ir_listen, ir_sw_listen_cb, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_set_opa(sw_ir_listen, IrRemote::rxReady() ? LV_OPA_COVER : 0.35f);
+    lv_obj_set_style_opa(sw_ir_listen, IrRemote::rxReady() ? LV_OPA_COVER : LV_OPA_30, 0);
     lv_obj_set_style_bg_color(rx, IrRemote::rxReady() ? COLOR_CARD_BG : COLOR_CARD_BORDER, 0);
     lv_obj_set_style_text_color(lbl_ir_last, IrRemote::rxReady() ? COLOR_GREEN : COLOR_GREY, 0);
 
@@ -1930,7 +1939,7 @@ static void create_tile_ir_remote(lv_obj_t *tile) {
         rz[1] = lv_obj_get_child(tile, 1);
         rz[2] = lv_obj_get_child(tile, 2);
         for (int i = 0; i < 3; i++)
-            if (rz[i]) lv_obj_set_opa(rz[i], 0.4f);
+            if (rz[i]) lv_obj_set_style_opa(rz[i], LV_OPA_40, LV_PART_MAIN);
     }
 
     // ---- Categorias (chips + touch folgado pra mudar de categoria)
@@ -2273,9 +2282,10 @@ static void ir_update_labels() {
         lv_label_set_text(lbl_ir_blast, buf);
         lv_obj_set_style_text_color(lbl_ir_blast,
             tx_ok ? COLOR_AMBER : COLOR_RED, 0);
+    }
     if (btn_ir_blast) {
         bool tx_ok = IrRemote::txReady();
-        lv_obj_set_style_opa(btn_ir_blast, tx_ok ? LV_OPA_COVER : 0.35f, 0);
+        lv_obj_set_style_opa(btn_ir_blast, tx_ok ? LV_OPA_COVER : LV_OPA_30, 0);
         lv_obj_set_style_bg_color(btn_ir_blast,
             tx_ok ? COLOR_CARD_BG : COLOR_CARD_BORDER, 0);
         lv_obj_t *l = lv_obj_get_child(btn_ir_blast, 0);
@@ -2305,7 +2315,7 @@ static void ir_update_labels() {
             lv_obj_add_state(sw_ir_listen, LV_STATE_CHECKED);
         else
             lv_obj_remove_state(sw_ir_listen, LV_STATE_CHECKED);
-        lv_obj_set_style_opa(sw_ir_listen, rx_ok ? LV_OPA_COVER : 0.35f, 0);
+        lv_obj_set_style_opa(sw_ir_listen, rx_ok ? LV_OPA_COVER : LV_OPA_30, 0);
         lv_obj_set_style_border_color(sw_ir_listen,
             rx_ok ? COLOR_CARD_BORDER : COLOR_RED, 0);
     }
@@ -2489,6 +2499,71 @@ void PwnUI::setTheme(UITheme theme) {
 
 UITheme PwnUI::getTheme() {
     return current_ui_theme;
+}
+
+void PwnUI::loadThemeFromConfig() {
+    int saved_th = ConfigManager::getInstance()->getInt("disp_theme", (int)THEME_CYBERPUNK);
+    if (saved_th < 0 || saved_th > 3) saved_th = 0;
+    PwnUI::setTheme((UITheme)saved_th);
+    Serial.printf("[UI] Tema carregado do config: %d (%s)\n", saved_th,
+        saved_th == 0 ? "CYBERPUNK" : saved_th == 1 ? "MATRIX" : saved_th == 2 ? "AMBER" : "STEALTH");
+}
+
+void PwnUI::saveThemeToConfig() {
+    ConfigManager::getInstance()->set("disp_theme", (int64_t)current_ui_theme);
+    Serial.printf("[UI] Tema salvo no config: %d (%s)\n", current_ui_theme,
+        current_ui_theme == THEME_CYBERPUNK ? "CYBERPUNK" : current_ui_theme == THEME_MATRIX ? "MATRIX" :
+        current_ui_theme == THEME_AMBER ? "AMBER" : "STEALTH");
+}
+
+void PwnUI::nextTheme() {
+    int th = (int)current_ui_theme + 1;
+    if (th > THEME_STEALTH) th = THEME_CYBERPUNK;
+    PwnUI::setTheme((UITheme)th);
+    PwnUI::saveThemeToConfig();
+    const char *th_name = (UITheme)th == THEME_CYBERPUNK ? "CYBERPUNK" :
+                          (UITheme)th == THEME_MATRIX ? "MATRIX" :
+                          (UITheme)th == THEME_AMBER ? "AMBER" : "STEALTH";
+    AudioHandler::beep(2000 + th * 250, 40);
+    char tmsg[48];
+    snprintf(tmsg, sizeof(tmsg), "Tema alterado para %s", th_name);
+    PwnUI::showToast(tmsg);
+}
+
+UITheme PwnUI::getNextTheme() {
+    int th = (int)current_ui_theme + 1;
+    if (th > THEME_STEALTH) th = THEME_CYBERPUNK;
+    return (UITheme)th;
+}
+
+void PwnUI::resetToDefaults() {
+    // Reset all configuration to factory defaults via ConfigManager
+    ConfigManager::getInstance()->loadDefaults();
+    // Reset UI theme to default
+    PwnUI::setTheme(THEME_CYBERPUNK);
+    PwnUI::loadThemeFromConfig();
+    // Reset power settings
+    PwnPower::setBatteryCapacity(1500);
+    PwnPower::setChargeCurrentMa(200);
+    PwnPower::setPerformanceMode(1);
+    // Reset sleep timers
+    PwnSleep::setDimTimeout(30);
+    PwnSleep::setOffTimeout(60);
+    PwnSleep::setDeepEnabled(true);
+    // Reset attack settings
+    PwnAttack::setAutoScan(false);
+    PwnAttack::setScanInterval(10);
+    PwnAttack::setPortalSSID("SENTINEL-LAB");
+    // Reset BLE settings
+    // Reset sound
+    AudioHandler::setAmpPower(true);
+    // Flag de reset concluido
+    reset_flag = true;
+    Serial.println("[UI] Configuracoes resetadas para valores padrao");
+}
+
+bool PwnUI::resetInProgress() {
+    return reset_flag;
 }
 
 void PwnUI::init() {

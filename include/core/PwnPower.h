@@ -27,6 +27,11 @@ public:
     static bool last_vbus;
     static bool last_charging;
     static int battery_capacity_mah;
+    static int battery_low_threshold_mV;
+    static int charge_target_voltage_mV;
+    static bool overcurrent_protection_en;
+    static bool reboot_on_low_batt;
+    static uint32_t boot_count;
 
     static void init();
     static void configureCharging();
@@ -41,6 +46,16 @@ public:
     static void enterDeepSleep();
     static void setCriticalFlag(bool flag);
     static bool isCritical();
+    static void setBatteryLowThreshold(int mV);
+    static int getBatteryLowThreshold();
+    static void setChargeVoltage(int mV);
+    static int getChargeVoltage();
+    static void setOvercurrentProtection(bool en);
+    static bool getOvercurrentProtection();
+    static void setRebootOnLowBatt(bool en);
+    static bool getRebootOnLowBatt();
+    static uint32_t getBootCount();
+    static void incrementBootCount();
 };
 
 #endif

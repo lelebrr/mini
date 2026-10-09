@@ -3,6 +3,9 @@
 
 BleDevice BleBlue::_dev[BleBlue::MAX_DEV];
 BleBlue::Observer BleBlue::_obs = nullptr;
+portMUX_TYPE BleBlue::_mux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t BleBlue::_last_scan_ms = 0;
+int BleBlue::_scan_count = 0;
 void BleBlue::setObserver(Observer cb) { _obs = cb; }
 
 // NUS (Nordic UART Service) 6E400001-B5A3-F393-E0A9-E50E24DCCA9E em bytes LE
@@ -25,6 +28,8 @@ static void copyAscii(char* dst, size_t cap, const uint8_t* src, uint16_t n) {
 
 void BleBlue::init() {
     memset(_dev, 0, sizeof(_dev));
+    _last_scan_ms = 0;
+    _scan_count = 0;
     Serial.println("[BleBlue] Inventário BLE inicializado (BLUE)");
 }
 
@@ -88,55 +93,17 @@ bool BleBlue::parseAdv(const uint8_t* p, uint16_t len, BleParsed* out) {
 
     // flag HID (serviço 0x1812 presente)
     for (uint8_t k = 0; k < out->n_svc; k++)
-        if (out->svc_uuid16[k] == BLE_UUID_HID) out->hid = true;
+        if (out->svc_uuid16[k] == BLE_UUID_HIDEO) out->hid = true;
 
     out->vendor = classify(out);
     return true;
 }
 
 // ===========================================================================
-// Classificação de vendor (precedência clara)
+// Classificação de vendor — única fonte de verdade em BleCommon.h
 // ===========================================================================
 BleVendor BleBlue::classify(const BleParsed* p) {
-    // 1) Manufacturer-specific (mais específico)
-    if (p->has_mfr) {
-        switch (p->company_id) {
-            case BLE_CID_APPLE:
-                switch (p->cont_type) {
-                    case APPLE_CONT_IBEACON:   return VND_IBEACON;
-                    case APPLE_CONT_PROX_PAIR: return VND_AIRPODS;
-                    case APPLE_CONT_FINDMY:    return VND_APPLE_FINDMY;
-                    default:                   return VND_APPLE_CONTINUITY;
-                }
-            case BLE_CID_MICROSOFT: return VND_MS_SWIFTPAIR;
-            case BLE_CID_SAMSUNG:   return VND_SAMSUNG;
-            case BLE_CID_ESPRESSIF: return VND_ESPRESSIF_BLUFI;
-            case BLE_CID_XIAOMI:    return VND_XIAOMI;
-            case BLE_CID_TILE:      return VND_TILE;
-            default: break;
-        }
-    }
-    // 2) Service UUID / service data
-    for (uint8_t k = 0; k < p->n_svc; k++) {
-        switch (p->svc_uuid16[k]) {
-            case BLE_UUID_FASTPAIR:  return VND_GOOGLE_FASTPAIR;
-            case BLE_UUID_EDDYSTONE: return VND_EDDYSTONE;
-            case BLE_UUID_TILE:      return VND_TILE;
-            case BLE_UUID_XIAOMI:    return VND_XIAOMI;
-            case BLE_UUID_IMPROV:    return VND_IMPROV_WIFI;
-            case BLE_UUID_BLUFI:     return VND_ESPRESSIF_BLUFI;
-            case BLE_UUID_MESH_PROV:
-            case BLE_UUID_MESH_PROXY: return VND_MESH;
-            default: break;
-        }
-    }
-    // 3) Flipper por prefixo de nome (override de genéricos)
-    if (p->has_name && strncmp(p->name, "Flipper", 7) == 0) return VND_FLIPPER;
-    // 4) NUS 128-bit
-    if (p->vendor == VND_NUS) return VND_NUS;
-    // 5) HID genérico
-    if (p->hid) return VND_HID_HOGP;
-    return VND_UNKNOWN;
+    return classifyVendor(p);
 }
 
 // ===========================================================================
@@ -147,24 +114,39 @@ void BleBlue::onAdv(const uint8_t* payload, uint16_t len,
     BleParsed pa;
     if (!parseAdv(payload, len, &pa)) return;   // AD vazio/ruim: ignora
 
+    BleDevice snap;
+    bool had = false;
+    bool fresh = false;                      // slot recem-usado => inventario cresceu
+    portENTER_CRITICAL(&_mux);
     BleDevice* e = _slotFor(addr);
-    if (!e) return;
-    if (!e->used) {
-        memset(e, 0, sizeof(*e));
-        e->used = true;
-        memcpy(e->addr, addr, 6);
-        e->first_seen = millis();
+    if (e) {
+        fresh = !e->used;
+        if (fresh) {
+            memset(e, 0, sizeof(*e));
+            e->used = true;
+            memcpy(e->addr, addr, 6);
+            e->first_seen = millis();
+        }
+        e->addr_type = addr_type;
+        e->addr_kind = bleClassifyAddr(addr, addr_type);
+        e->rssi = rssi;
+        // preserva o nome se este advertising nao trouxe um (nome costuma vir no scan-resp)
+        if (pa.has_name || !e->ad.has_name) e->ad = pa;
+        else { BleParsed keepName = pa; strncpy(keepName.name, e->ad.name, sizeof(keepName.name)-1);
+               keepName.name[sizeof(keepName.name)-1]=0; keepName.has_name = e->ad.has_name; e->ad = keepName; }
+        e->last_seen = millis();
+        e->seen_count++;
+        snap = *e;
+        had = true;
     }
-    e->addr_type = addr_type;
-    e->addr_kind = bleClassifyAddr(addr, addr_type);
-    e->rssi = rssi;
-    // preserva o nome se este advertising não trouxe um (nome costuma vir no scan-resp)
-    if (pa.has_name || !e->ad.has_name) e->ad = pa;
-    else { BleParsed keepName = pa; strncpy(keepName.name, e->ad.name, sizeof(keepName.name)-1);
-           keepName.name[sizeof(keepName.name)-1]=0; keepName.has_name = e->ad.has_name; e->ad = keepName; }
-    e->last_seen = millis();
-    e->seen_count++;
-    if (_obs) _obs(e, &pa);
+    _last_scan_ms = millis();
+    _scan_count++;
+    portEXIT_CRITICAL(&_mux);
+
+    // Observer roda FORA da secao critica (BleIds faz log/printf).
+    // `fresh` sinaliza que o inventario cresceu (usado pela UI/IDS).
+    (void)fresh;
+    if (had && _obs) _obs(&snap, &pa);
 }
 
 // ===========================================================================
@@ -192,9 +174,95 @@ const BleDevice* BleBlue::findByAddr(const uint8_t addr[6]) {
     for (int i=0;i<MAX_DEV;i++) if (_dev[i].used && macEq(_dev[i].addr, addr)) return &_dev[i];
     return nullptr;
 }
-void BleBlue::clear() { memset(_dev, 0, sizeof(_dev)); }
+void BleBlue::clear() {
+    portENTER_CRITICAL(&_mux);
+    memset(_dev, 0, sizeof(_dev));
+    portEXIT_CRITICAL(&_mux);
+}
 int BleBlue::countHid() { int n=0; for(int i=0;i<MAX_DEV;i++) if(_dev[i].used && _dev[i].ad.hid) n++; return n; }
 int BleBlue::countVendor(BleVendor v){ int n=0; for(int i=0;i<MAX_DEV;i++) if(_dev[i].used && _dev[i].ad.vendor==v) n++; return n; }
+
+// ===========================================================================
+// Análise (BLUE, somente leitura)
+// ===========================================================================
+const BleDevice* BleBlue::findByRssi(int8_t min_rssi) {
+    const BleDevice* best = nullptr;
+    for (int i = 0; i < MAX_DEV; i++) {
+        if (!_dev[i].used || _dev[i].rssi < min_rssi) continue;
+        if (!best || _dev[i].rssi > best->rssi) best = &_dev[i];
+    }
+    return best;
+}
+
+int BleBlue::countByRssi(int8_t min_rssi) {
+    int n = 0;
+    for (int i = 0; i < MAX_DEV; i++)
+        if (_dev[i].used && _dev[i].rssi >= min_rssi) n++;
+    return n;
+}
+
+String BleBlue::getVendorStats() {
+    String s;
+    int total = count();
+    for (int v = VND_UNKNOWN; v <= VND_SMALL; v++) {
+        int n = countVendor((BleVendor)v);
+        if (n <= 0) continue;
+        if (s.length()) s += " | ";
+        s += bleVendorName((BleVendor)v);
+        s += ": ";
+        s += String(n);
+    }
+    if (!s.length()) s = "nenhum";
+    s += "  (total ";
+    s += String(total);
+    s += ")";
+    return s;
+}
+
+String BleBlue::reportByVendor(BleVendor v) {
+    String s = "\n### vendor: ";
+    s += bleVendorName(v);
+    s += " (`";
+    s += String(countVendor(v));
+    s += "`)\n";
+    char mac[18];
+    int shown = 0;
+    for (int i = 0; i < MAX_DEV && shown < 32; i++) {
+        const BleDevice* e = &_dev[i];
+        if (!e->used || e->ad.vendor != v) continue;
+        macToStr(e->addr, mac);
+        s += "- `"; s += mac; s += "`  ";
+        s += (e->ad.has_name ? e->ad.name : "(sem nome)");
+        s += "  rssi "; s += String((int)e->rssi);
+        s += " dBm  seen "; s += String((unsigned)e->seen_count);
+        s += "x  "; s += bleAddrKindName(e->addr_kind);
+        s += isConnectable(e) ? "  connectable\n" : "  non-connectable\n";
+        shown++;
+    }
+    if (!shown) s += "- _(nenhum)_\n";
+    return s;
+}
+
+bool BleBlue::isConnectable(const BleDevice* d) {
+    if (!d || !d->used) return false;
+    const BleParsed* p = &d->ad;
+    if (p->has_flags)  // Flags bit0/1 = limited/general discoverable
+        return (p->flags & (BLE_FLAG_LIMITED_DISCOVERABLE |
+                            BLE_FLAG_GENERAL_DISCOVERABLE)) != 0;
+    // Sem Flags: beacons/oráculos não existem para conectar.
+    switch (p->vendor) {
+        case VND_EDDYSTONE:
+        case VND_IBEACON:
+        case VND_APPLE_FINDMY:
+        case VND_TILE:
+            return false;
+        default:
+            return true;
+    }
+}
+
+uint32_t BleBlue::getLastScanMs() { return _last_scan_ms; }
+int     BleBlue::getScanCount()   { return _scan_count; }
 
 // ===========================================================================
 // Relatório

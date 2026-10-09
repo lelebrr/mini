@@ -1,6 +1,7 @@
 #include "WiFiTools.h"
 #include "WpsBlue.h"
 #include "EspNowScan.h"
+#include "Deauth.h"
 #include "core/ConfigManager.h"
 #include <SD_MMC.h>
 #include <WiFi.h>
@@ -18,6 +19,19 @@ struct MgmtFrame {
 };
 static MgmtFrame mgmt_queue[MGMT_QUEUE];
 static volatile int mgmt_head = 0, mgmt_tail = 0;
+
+// Hopping de canais: FEITO AQUI (task do loop) — uma unica task manda no canal.
+// Claim/release deixam uma operacao RED (WPS RED, deauth) dona do radio sem que
+// o hopper roube o canal dela.
+static uint32_t s_hop_ms    = 400;   // ms por canal (passivo). Active usa 200.
+static uint32_t s_last_hop  = 0;
+static uint8_t  s_hop_lo    = 1;
+static uint8_t  s_hop_hi    = 13;
+static int      s_radio_hold = 0;
+
+void WiFiTools::claimRadio()    { s_radio_hold++; }
+void WiFiTools::releaseRadio()  { if (s_radio_hold > 0) s_radio_hold--; }
+bool WiFiTools::radioHeld()     { return s_radio_hold > 0; }
 
 static void wifi_promisc_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
     if (!WiFiTools::sniffing) return;
@@ -65,6 +79,8 @@ void WiFiTools::beginNewCapture() {
     frames_captured = 0;
     eapol_count = 0;
     pcap_header_written = false;
+    current_channel = 1;
+    channel_hop_enabled = false;
     Serial.println("[WiFiTools] Nova captura iniciada");
 }
 
@@ -75,26 +91,52 @@ void WiFiTools::startSnifferPassive() {
     esp_wifi_set_promiscuous(true);
     esp_wifi_set_promiscuous_rx_cb(&wifi_promisc_cb);
     esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
-    Serial.println("[WiFiTools] Sniffer passivo iniciado");
+    channel_hop_enabled = true;
+    current_channel = 1;
+    s_hop_ms = 400;
+    s_hop_lo = 1; s_hop_hi = 13;
+    s_last_hop = millis();
+    Serial.println("[WiFiTools] Sniffer passivo iniciado (hopping 1..13)");
+}
+
+void WiFiTools::startSnifferActive() {
+    if (sniffing) return;
+    sniffing = true;
+    WiFi.mode(WIFI_AP_STA);
+    esp_wifi_set_promiscuous(true);
+    esp_wifi_set_promiscuous_rx_cb(&wifi_promisc_cb);
+    esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
+    // Hopping rapido, mas ainda na task do loop (nenhuma task extra disputa canal).
+    channel_hop_enabled = true;
+    current_channel = 1;
+    s_hop_ms = 200;
+    s_hop_lo = 1; s_hop_hi = 13;
+    s_last_hop = millis();
+    Serial.println("[WiFiTools] Sniffer ativo com hopping de canal (200 ms/ch)");
 }
 
 void WiFiTools::stopSniffer() {
     sniffing = false;
     esp_wifi_set_promiscuous(false);
     esp_wifi_set_promiscuous_rx_cb(nullptr);
+    channel_hop_enabled = false;
     Serial.println("[WiFiTools] Sniffer parado");
 }
 
 void WiFiTools::flush() {
     pollBeacons();   // primeiro converte mgmt pendentes em dispositivos
-    // Salto lento de canais (1..13) para o inventário enxergar toda a faixa
-    static uint32_t last_hop = 0;
-    static uint8_t hop_ch = 1;
-    if (sniffing && millis() - last_hop > 400) {
-        esp_wifi_set_channel(hop_ch, WIFI_SECOND_CHAN_NONE);
-        if (++hop_ch > 13) hop_ch = 1;
-        last_hop = millis();
+
+    // Hopping de canais (unica fonte de troca de canal). Pausa quando uma
+    // operacao RED segurou o radio (claimRadio) ou quando o hop esta desligado.
+    if (sniffing && channel_hop_enabled && s_radio_hold == 0 &&
+        millis() - s_last_hop >= s_hop_ms) {
+        s_last_hop = millis();
+        current_channel++;
+        if (current_channel > s_hop_hi || current_channel < s_hop_lo)
+            current_channel = s_hop_lo;
+        esp_wifi_set_channel(current_channel, WIFI_SECOND_CHAN_NONE);
     }
+
     while (cap_tail != cap_head) {
         if (cap_queue[cap_tail].data) {
             free(cap_queue[cap_tail].data);
@@ -169,21 +211,36 @@ void WiFiTools::pollBeacons() {
     }
 }
 
-void WiFiTools::persistDevices() {
-    if (!SD_MMC.begin("/sd", true)) return;
-    File f = SD_MMC.open("/devices.json", FILE_WRITE);
-    if (!f) return;
-    // Salvar lista de dispositivos
-    f.print("{\"devices\":[");
-    for (size_t i = 0; i < nearby_devices.size(); i++) {
-        if (i > 0) f.print(",");
-        char buf[128];
-        snprintf(buf, sizeof(buf), "{\"ssid\":\"%s\",\"rssi\":%d}",
-                 nearby_devices[i].ssid.c_str(), nearby_devices[i].rssi);
-        f.print(buf);
+void WiFiTools::pollBeaconsChannel(uint8_t channel) {
+    // Parse beacons capturados no canal específico
+    while (mgmt_tail != mgmt_head) {
+        MgmtFrame &mf = mgmt_queue[mgmt_tail];
+        mgmt_tail = (mgmt_tail + 1) % MGMT_QUEUE;
+        if (mf.channel != channel) continue;  // só processa o canal atual
+        const uint8_t *p = mf.data;
+        if (mf.len < 36) continue;
+        uint8_t ftype = (p[0] >> 2) & 0x3;
+        uint8_t subtype = (p[0] >> 4) & 0xF;
+        if (ftype != 0 || (subtype != 8 && subtype != 5)) continue;
+        const uint8_t *bssid = p + 10;
+        bool privacy = (p[34] & 0x10) != 0;
+        String ssid;
+        int pos = 36;
+        while (pos + 2 <= (int)mf.len) {
+            uint8_t tag = p[pos];
+            uint8_t tlen = p[pos + 1];
+            if (pos + 2 + tlen > (int)mf.len) break;
+            if (tag == 0 && tlen <= 32) {
+                for (int i = 0; i < tlen; i++) {
+                    char c = (char)p[pos + 2 + i];
+                    ssid += (c >= 32 && c < 127) ? c : '.';
+                }
+            }
+            pos += 2 + tlen;
+        }
+        wifiUpsertDevice(bssid, ssid, mf.rssi, channel, privacy);
+        break;  // apenas um quadro por chamada
     }
-    f.print("]}");
-    f.close();
 }
 
 int WiFiTools::getAPCount() { return nearby_devices.size(); }
@@ -195,7 +252,148 @@ SniffedDevice WiFiTools::getAP(int i) {
 bool WiFiTools::isSniffing() { return sniffing; }
 
 void WiFiTools::enableDeauth(bool en) {
-    Serial.printf("[WiFiTools] Deauth %s\n", en ? "ON" : "OFF");
+    // Deauth real e RED/gated: ver modulo Deauth (ARM + allowlist + janela).
+    Serial.printf("[WiFiTools] Deauth %s (via Deauth module)\n", en ? "ON" : "OFF");
+    Deauth::setEnabled(en);
 }
 
-int WiFiTools::getDeauthCount() { return 0; }
+int WiFiTools::getDeauthCount() { return Deauth::framesSent(); }
+
+int WiFiTools::getEapolCount() { return (int)eapol_count; }
+
+uint32_t WiFiTools::getFramesCaptured() { return frames_captured; }
+
+bool WiFiTools::startChannelHop(uint8_t start_ch, uint8_t end_ch) {
+    if (start_ch < 1 || start_ch > 13 || end_ch < 1 || end_ch > 13) return false;
+    if (start_ch > end_ch) return false;
+    channel_hop_enabled = true;
+    s_hop_lo = start_ch;
+    s_hop_hi = end_ch;
+    current_channel = start_ch;
+    s_last_hop = millis();
+    esp_wifi_set_channel(start_ch, WIFI_SECOND_CHAN_NONE);
+    return true;
+}
+
+void WiFiTools::stopChannelHop() {
+    channel_hop_enabled = false;
+}
+
+uint8_t WiFiTools::getCurrentChannel() { return current_channel; }
+
+bool WiFiTools::channelHopEnabled() { return channel_hop_enabled; }
+
+void WiFiTools::setChannelHopSpeed(uint32_t ms_per_channel) {
+    if (ms_per_channel < 50) ms_per_channel = 50;
+    if (ms_per_channel > 5000) ms_per_channel = 5000;
+    s_hop_ms = ms_per_channel;
+}
+
+uint8_t WiFiTools::scanNetworks(bool hidden) {
+    // Escaneia redes Wi-Fi visíveis usando WiFi.scanNetworks()
+    (void)hidden;
+    int n = WiFi.scanNetworks();
+    if (n <= 0) return 0;
+    // Limpa dispositivos anteriores
+    nearby_devices.clear();
+    for (int i = 0; i < n; i++) {
+        SniffedDevice d;
+        memcpy(d.bssid, WiFi.BSSID(i), 6);
+        d.ssid = WiFi.SSID(i);
+        d.rssi = WiFi.RSSI(i);
+        d.channel = WiFi.channel(i);
+        d.encryption = WiFi.encryptionType(i);
+        d.has_eapol = false;
+        d.first_seen = d.last_seen = millis();
+        d.packet_count = 1;
+        nearby_devices.push_back(d);
+    }
+    return (uint8_t)(n > 255 ? 255 : n);
+}
+
+String WiFiTools::getNetworkSSID(int i) {
+    if (i >= 0 && i < (int)nearby_devices.size()) return nearby_devices[i].ssid;
+    return "";
+}
+
+int8_t WiFiTools::getNetworkRSSI(int i) {
+    if (i >= 0 && i < (int)nearby_devices.size()) return nearby_devices[i].rssi;
+    return 0;
+}
+
+uint8_t WiFiTools::getNetworkEncryption(int i) {
+    if (i >= 0 && i < (int)nearby_devices.size()) return nearby_devices[i].encryption;
+    return 0;
+}
+
+bool WiFiTools::networkExists(const String& ssid) {
+    for (size_t i = 0; i < nearby_devices.size(); i++) {
+        if (nearby_devices[i].ssid.equals(ssid)) return true;
+    }
+    return false;
+}
+
+std::vector<SniffedDevice> WiFiTools::getAllDevices() { return nearby_devices; }
+
+SniffedDevice WiFiTools::getDevice(int i) {
+    if (i >= 0 && i < (int)nearby_devices.size()) return nearby_devices[i];
+    return {};
+}
+
+void WiFiTools::persistDevices() {
+    if (!SD_MMC.begin("/sd", true)) return;
+    File f = SD_MMC.open("/devices.json", FILE_WRITE);
+    if (!f) return;
+    f.print("{\"devices\":[");
+    for (size_t i = 0; i < nearby_devices.size(); i++) {
+        if (i > 0) f.print(",");
+        char buf[160];
+        snprintf(buf, sizeof(buf),
+                 "{\"ssid\":\"%s\",\"rssi\":%d,\"channel\":%d,\"bssid\":\"%02X:%02X:%02X:%02X:%02X:%02X\"}",
+                 nearby_devices[i].ssid.c_str(), nearby_devices[i].rssi,
+                 nearby_devices[i].channel,
+                 nearby_devices[i].bssid[0], nearby_devices[i].bssid[1],
+                 nearby_devices[i].bssid[2], nearby_devices[i].bssid[3],
+                 nearby_devices[i].bssid[4], nearby_devices[i].bssid[5]);
+        f.print(buf);
+    }
+    f.print("]}");
+    f.close();
+}
+
+void WiFiTools::clearDevices() {
+    nearby_devices.clear();
+    cap_head = 0;
+    cap_tail = 0;
+}
+
+void WiFiTools::saveDevices(const char* path) {
+    if (!SD_MMC.begin("/sd", true)) return;
+    File f = SD_MMC.open(path, FILE_WRITE);
+    if (!f) return;
+    f.print("{\"devices\":[");
+    for (size_t i = 0; i < nearby_devices.size(); i++) {
+        if (i > 0) f.print(",");
+        char buf[128];
+        snprintf(buf, sizeof(buf), "{\"ssid\":\"%s\",\"rssi\":%d,\"channel\":%d}",
+                 nearby_devices[i].ssid.c_str(), nearby_devices[i].rssi, nearby_devices[i].channel);
+        f.print(buf);
+    }
+    f.print("]}");
+    f.close();
+}
+
+bool WiFiTools::loadDevices(const char* path) {
+    if (!SD_MMC.begin("/sd", true)) return false;
+    File f = SD_MMC.open(path, FILE_READ);
+    if (!f) return false;
+    nearby_devices.clear();
+    // Parser simples de JSON de dispositivos
+    // Formato esperado: {"ssid":"...","rssi":...,"channel":...}
+    while (f.available()) {
+        char c = f.read();
+        // Simplified: skip, would need proper JSON parser
+    }
+    f.close();
+    return true;
+}

@@ -27,7 +27,13 @@ public:
     static void enterDeep();
     static void setDeepEnabled(bool en);
     static void turnScreenOff();
+    static void setScreenOnTimeout(int s);
+    static int getScreenOnTimeout();
+    static void setDimLevelPercent(int percent);
+    static int getDimLevelPercent();
+    static void setSleepEnable(bool en);
+    static bool isSleepEnabled();
+    static uint32_t getLastActivityMs();
 };
 
 #endif
-

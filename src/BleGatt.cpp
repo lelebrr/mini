@@ -9,6 +9,8 @@
 
 GattChar BleGatt::_chars[BleGatt::MAX_CHARS];
 int      BleGatt::_n = 0;
+uint8_t  BleGatt::_last_target[6] = {0};
+bool     BleGatt::_last_target_valid = false;
 
 // allowlist
 #define GATT_ALLOW_MAX 32
@@ -19,7 +21,12 @@ static bool macEq(const uint8_t*a,const uint8_t*b){ return memcmp(a,b,6)==0; }
 static void macToStr(const uint8_t b[6],char*o){ snprintf(o,18,"%02X:%02X:%02X:%02X:%02X:%02X",b[0],b[1],b[2],b[3],b[4],b[5]); }
 static void macToFlat(const uint8_t b[6],char*o){ snprintf(o,13,"%02X%02X%02X%02X%02X%02X",b[0],b[1],b[2],b[3],b[4],b[5]); }
 
-void BleGatt::init(){ _n=0; loadAllowlist(); }
+void BleGatt::init(){
+    _n=0;
+    _last_target_valid=false;
+    memset(_last_target,0,sizeof(_last_target));
+    loadAllowlist();
+}
 
 // ---- allowlist ----
 int BleGatt::loadAllowlist(const char* path){
@@ -39,6 +46,7 @@ int BleGatt::loadAllowlist(const char* path){
     return _allow_n;
 }
 bool BleGatt::isAllowed(const uint8_t addr[6]){ for(int i=0;i<_allow_n;i++) if(macEq(_allow[i],addr)) return true; return false; }
+int  BleGatt::allowlistCount(){ return _allow_n; }
 
 // ---- puros ----
 bool BleGatt::isOpenWrite(uint8_t props){ return (props & (GATT_PROP_WRITE|GATT_PROP_WRITE_NR)) != 0; }
@@ -96,12 +104,65 @@ bool BleGatt::_writeReport(const uint8_t addr[6]){
 int BleGatt::count(){ return _n; }
 const GattChar* BleGatt::get(int i){ return (i>=0 && i<_n)?&_chars[i]:nullptr; }
 
+// ---- consultas sobre o cache da ultima auditoria ----
+bool BleGatt::lastTargetIs(const uint8_t addr[6]){
+    return _last_target_valid && macEq(_last_target, addr);
+}
+
+uint8_t BleGatt::getProps(const uint8_t addr[6], uint8_t out_props[MAX_CHARS]){
+    if(!out_props || !lastTargetIs(addr)) return 0;
+    int n = _n < MAX_CHARS ? _n : MAX_CHARS;
+    for(int i=0;i<n;i++) out_props[i] = _chars[i].props;
+    return (uint8_t)n;
+}
+
+bool BleGatt::hasNotify(const uint8_t addr[6]){
+    if(!lastTargetIs(addr)) return false;
+    for(int i=0;i<_n;i++) if(_chars[i].props & GATT_PROP_NOTIFY) return true;
+    return false;
+}
+
+bool BleGatt::hasIndicate(const uint8_t addr[6]){
+    if(!lastTargetIs(addr)) return false;
+    for(int i=0;i<_n;i++) if(_chars[i].props & GATT_PROP_INDICATE) return true;
+    return false;
+}
+
+bool BleGatt::getServiceUuids(const uint8_t addr[6], String out_uuids[8], int* n_svc){
+    if(n_svc) *n_svc = 0;
+    if(!out_uuids || !lastTargetIs(addr)) return false;
+    int n = 0;
+    for(int i=0;i<_n && n<8;i++){
+        String su = _chars[i].svc_uuid;
+        bool dup = false;
+        for(int k=0;k<n;k++) if(out_uuids[k] == su){ dup = true; break; }
+        if(!dup) out_uuids[n++] = su;
+    }
+    if(n_svc) *n_svc = n;
+    return n > 0;
+}
+
+void BleGatt::debugReport(const uint8_t addr[6]){
+    char mac[18]; macToStr(addr,mac);
+    if(!lastTargetIs(addr)){
+        Serial.printf("[BleGatt] %s: sem auditoria em cache (rode 'ble gatt %s')\n", mac, mac);
+        return;
+    }
+    Serial.printf("[BleGatt] %s: %d characteristic(s)\n", mac, _n);
+    for(int i=0;i<_n;i++){
+        char ps[24]; propsString(_chars[i].props, ps, sizeof(ps));
+        Serial.printf("[BleGatt]   %s / %s [%s]%s\n", _chars[i].svc_uuid, _chars[i].chr_uuid,
+                      ps, _chars[i].open_write ? "  WARN write exposta" : "");
+    }
+}
+
 #if defined(ARDUINO)
 // ---- corpo real (Bluedroid central) ----
 int BleGatt::audit(const uint8_t addr[6]){
     if(!isAllowed(addr)){ _auditLog(addr,"gate","REFUSED_NOT_ALLOWLISTED");
         Serial.println("[BleGatt] RECUSA: alvo fora da allowlist"); return -1; }
     _n=0;
+    _last_target_valid=false;
     esp_bd_addr_t na; memcpy(na,addr,6);
     BLEAddress ba(na);
     _auditLog(addr,"connect","START");
@@ -137,6 +198,8 @@ int BleGatt::audit(const uint8_t addr[6]){
     }
     c->disconnect();
     delete c;
+    memcpy(_last_target, addr, 6);
+    _last_target_valid = true;
     _writeReport(addr);
     char det[32]; snprintf(det,sizeof(det),"%d chars",_n);
     _auditLog(addr,"done",det);

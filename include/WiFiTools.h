@@ -34,6 +34,7 @@ class WiFiTools {
 public:
     static const int CAP_QUEUE = 64;
     static const int DEV_QUEUE = 32;
+    static const int MGMT_QUEUE = 16;
     
     static std::vector<SniffedDevice> nearby_devices;
     static CapFrame cap_queue[CAP_QUEUE];
@@ -48,12 +49,23 @@ public:
     static bool sniffing;
     static bool pcap_header_written;
     static String pcap_path;
+    static bool channel_hop_enabled;
+    static uint8_t current_channel;
 
     static void beginNewCapture();
     static void startSnifferPassive();
+    static void startSnifferActive();
     static void stopSniffer();
     static void flush();
+
+    // Dona do radio: uma operacao RED (WPS/deauth) marca o canal como "segurado"
+    // e o hopping fica pausado ate releaseRadio(). balanceado (pode aninhar).
+    static void claimRadio();
+    static void releaseRadio();
+    static bool radioHeld();
+
     static void pollBeacons();   // drena beacons/probe-resp -> nearby_devices
+    static void pollBeaconsChannel(uint8_t channel); // parse beacons on specific channel
     static void persistDevices();
     static int getAPCount();
     static int getDeviceCount();
@@ -61,6 +73,23 @@ public:
     static bool isSniffing();
     static void enableDeauth(bool en);
     static int getDeauthCount();
+    static int getEapolCount();
+    static uint32_t getFramesCaptured();
+    static bool startChannelHop(uint8_t start_ch, uint8_t end_ch);
+    static void stopChannelHop();
+    static uint8_t getCurrentChannel();
+    static bool channelHopEnabled();
+    static void setChannelHopSpeed(uint32_t ms_per_channel);
+    static uint8_t scanNetworks(bool hidden = false);
+    static String getNetworkSSID(int i);
+    static int8_t getNetworkRSSI(int i);
+    static uint8_t getNetworkEncryption(int i);
+    static bool networkExists(const String& ssid);
+    static std::vector<SniffedDevice> getAllDevices();
+    static SniffedDevice getDevice(int i);
+    static void clearDevices();
+    static void saveDevices(const char* path = "/devices.json");
+    static bool loadDevices(const char* path = "/devices.json");
 };
 
-#endif
+#endif // WIFITOOLS_H

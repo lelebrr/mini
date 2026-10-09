@@ -3,7 +3,8 @@
 ## Rádio
 - 2.4 GHz apenas (ESP32-S3 não tem 5 GHz)
 - Antena SMD onboard (ganho ~2 dBi)
-- TX RAW 802.11 pode não estar disponível (depende do driver) → deauth pode falhar
+- TX RAW 802.11 (`esp_wifi_80211_tx`) pode não estar disponível (depende do
+  driver) → o módulo Deauth para após falhas consecutivas (fail-closed)
 - APs com PMF (802.11w) required ignoram deauth
 - Sem Bluetooth Classic (apenas BLE)
 
@@ -13,7 +14,9 @@
   **envia** o handshake para um serviço externo
 - IDS avançado (deauth/beacon/evil-twin/karma/probe-leak/AirTag/HID) **não**
   implementado (é meta da reescrita IDF)
-- Recursos ofensivos, exceto WPS RED, **não** passam por ARM/PIN/allowlist
+- Recursos ofensivos sob gate (`RedGate`: ARM GPIO17 + allowlist + térmico +
+  auditoria): **WPS RED** e **Deauth**. Evil Portal/OnlineCrack seguem sem
+  ARM (portal é AP próprio; start/stop auditados) — ver `THREAT_MODEL.md`
 - `WebHandler::sendWebSocket` é stub (broadcast WS não implementado)
 
 ## WPS

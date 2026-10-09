@@ -20,16 +20,18 @@
 // audita VIOLATION). Ver docs/WPS.md.
 //
 #include "WpsCommon.h"
+#include "RedGate.h"      // fonte unica dos macros de ARM/termico (RED)
 
 // ---- Configuracao (override via build_flags) ------------------------------
+// WPS RED e Deauth usam o MESMO ARM fisico e o mesmo limite termico.
 #ifndef WPS_ARM_GPIO
-#define WPS_ARM_GPIO          17      // jumper/chave de ARM fisico (nivel ALTO = armado)
+#define WPS_ARM_GPIO          RED_ARM_GPIO
 #endif
 #ifndef WPS_ARM_ACTIVE_HIGH
-#define WPS_ARM_ACTIVE_HIGH   1
+#define WPS_ARM_ACTIVE_HIGH   RED_ARM_ACTIVE_HIGH
 #endif
 #ifndef WPS_THERMAL_MAX_C
-#define WPS_THERMAL_MAX_C     80.0f
+#define WPS_THERMAL_MAX_C     RED_THERMAL_MAX_C
 #endif
 #ifndef WPS_ENABLE_VENDOR_PIN
 #define WPS_ENABLE_VENDOR_PIN 0       // 0 = gerador de PIN vendor desativado

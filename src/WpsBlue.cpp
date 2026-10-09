@@ -304,6 +304,54 @@ int WpsBlue::countWpsLocked() {
         if (_aps[i].used && wpsHygieneOf(&_aps[i].wps) == WPS_HYG_LOCKED) n++;
     return n;
 }
+int WpsBlue::countWpsOff() {
+    int n = 0;
+    for (int i = 0; i < MAX_APS; i++)
+        if (_aps[i].used && wpsHygieneOf(&_aps[i].wps) == WPS_HYG_OFF) n++;
+    return n;
+}
+
+// ===========================================================================
+// Acessos pontuais (BLUE, somente leitura)
+// ===========================================================================
+bool WpsBlue::getWpsInfo(const uint8_t bssid[6], WpsInfo* out) {
+    const WpsApEntry* e = findByBssid(bssid);
+    if (!e || !out) return false;
+    *out = e->wps;
+    return e->wps.present;
+}
+
+bool WpsBlue::hasWps(const uint8_t bssid[6]) {
+    const WpsApEntry* e = findByBssid(bssid);
+    return e && e->wps.present;
+}
+
+int8_t WpsBlue::getChannel(const uint8_t bssid[6]) {
+    const WpsApEntry* e = findByBssid(bssid);
+    return e ? e->channel : (int8_t)0;
+}
+
+int8_t WpsBlue::getRssi(const uint8_t bssid[6]) {
+    const WpsApEntry* e = findByBssid(bssid);
+    return e ? e->rssi : (int8_t)0;
+}
+
+bool WpsBlue::hasPixieInfo(const uint8_t bssid[6]) {
+    const WpsApEntry* e = findByBssid(bssid);
+    return e && e->pixie_info;
+}
+
+// Alerta de transicao WPS OFF -> ON de um AP ja conhecido do inventario.
+void WpsBlue::onWpsTransition(const uint8_t bssid[6], bool now_present) {
+    const WpsApEntry* e = findByBssid(bssid);
+    if (!e || e->wps.present == now_present) return;
+    char mac[18]; macToStr(bssid, mac);
+    char msg[96];
+    snprintf(msg, sizeof(msg), "WPS %s em %s (%s)",
+             now_present ? "ATIVOU" : "desligou", mac,
+             e->ssid[0] ? e->ssid : "?");
+    _emit(msg, now_present ? 0xFFB400 : 0x00C864);
+}
 
 // ===========================================================================
 // Heuristica INFO (opcional): OUI + modelo -> nota "legacy chipset,

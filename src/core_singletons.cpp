@@ -28,6 +28,11 @@ bool       PwnPower::is_critical_flag = false;
 bool       PwnPower::last_vbus = false;
 bool       PwnPower::last_charging = false;
 int        PwnPower::battery_capacity_mah = 250;  // padrão (PL502030); ajustável
+int        PwnPower::battery_low_threshold_mV = 3000;
+int        PwnPower::charge_target_voltage_mV = 4200;
+bool       PwnPower::overcurrent_protection_en = false;
+bool       PwnPower::reboot_on_low_batt = false;
+uint32_t   PwnPower::boot_count = 0;
 
 // RAM RTC preservada entre deep sleeps (declarada extern em PwnPower.h)
 RTC_DATA_ATTR RTC_SaveData rtc_save;
@@ -46,6 +51,8 @@ portMUX_TYPE    WiFiTools::cap_mux = portMUX_INITIALIZER_UNLOCKED;
 bool            WiFiTools::sniffing = false;
 bool            WiFiTools::pcap_header_written = false;
 String          WiFiTools::pcap_path = "";
+bool            WiFiTools::channel_hop_enabled = false;
+uint8_t         WiFiTools::current_channel = 1;
 
 // PwnVoice state
 bool PwnVoice::is_listening = false;

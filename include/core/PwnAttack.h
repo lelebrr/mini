@@ -16,6 +16,9 @@ class PwnAttack {
 public:
     static AttackStats stats;
     static bool scan_active;
+    static bool deauth_enabled;
+    static bool evilportal_enabled;
+    static bool auto_scan;
 
     static void init();
     static void start();
@@ -28,6 +31,15 @@ public:
     static void setAutoScan(bool en);
     static void cycleTarget();
     static int getDeauthCount();
+    static void setDeauthCount(int count);
+    static bool getAutoScan();
+    static bool getEvilPortalEnabled();
+    static void setPortalSSID(const char* ssid);
+    static String getPortalSSID();
+    static void setScanInterval(int seconds);
+    static int getScanInterval();
+    static void setDeauthDelay(uint32_t ms);
+    static uint32_t getDeauthDelay();
 };
 
 #endif
