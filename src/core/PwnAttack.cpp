@@ -33,6 +33,7 @@ void PwnAttack::init() {
     if (cfg->has("atk_deauth_delay_ms")) deauth_delay_ms = (uint32_t)cfg->getInt64("atk_deauth_delay_ms", 100);
     if (cfg->has("atk_ble_interval_sec")) scan_interval_sec = (int)cfg->getInt64("atk_ble_interval_sec", 10);
     if (cfg->has("atk_portal_ssid")) portal_ssid = cfg->getString("atk_portal_ssid", "SENTINEL-LAB");
+    Deauth::setInterval(deauth_delay_ms);
     Serial.println("[PwnAttack] Modulo de ataques inicializado");
 }
 
@@ -90,6 +91,7 @@ void PwnAttack::start() {
     if (scan_active) return;
     scan_active = true;
     stats.start_time = millis();
+    if (!WiFiTools::isSniffing()) WiFiTools::startSnifferPassive();
     Serial.println("[PwnAttack] Escaneamento iniciado");
 }
 
@@ -103,10 +105,8 @@ void PwnAttack::stop() {
 }
 
 void PwnAttack::tick() {
-    if (!scan_active) return;
-
-    // Atualizar contadores
     stats.eapol = WiFiTools::eapol_count;
+    stats.handshakes = WiFiTools::eapol_count;
     stats.packets = WiFiTools::frames_captured;
     stats.deauth = Deauth::framesSent();
 }

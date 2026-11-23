@@ -126,9 +126,10 @@ void WpsBlue::poll() {
 
         WpsApEntry* e = _slotFor(bssid);
         if (!e) continue;
-        bool was_present = e->used && e->wps.present;
+        bool recycled = e->used && !macEq(e->bssid, bssid);
+        bool was_present = (!recycled && e->used) && e->wps.present;
 
-        if (!e->used) {
+        if (!e->used || recycled) {
             memset(e, 0, sizeof(*e));
             e->used = true;
             memcpy(e->bssid, bssid, 6);

@@ -1,0 +1,3770 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mini Lele OS 3.0 — Waveshare ESP32-S3-Touch-AMOLED-1.8 (368×448) Emulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --accent: #00F5FF;
+    --accent-glow: rgba(0, 245, 255, 0.35);
+    --amoled-bg: #000000;
+    --card-bg: linear-gradient(180deg, #0B1120 0%, #050811 100%);
+    --card-border: #1E293B;
+    --cyan: #00F5FF;
+    --green: #00FF88;
+    --amber: #FFB800;
+    --red: #FF2A6D;
+    --purple: #C026D3;
+    --white: #F8FAFC;
+    --grey: #94A3B8;
+    --dark-grey: #151F34;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-drag: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 30% 20%, #0f172a 0%, #030712 70%);
+    color: var(--white);
+    font-family: 'Montserrat', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px;
+    gap: 18px;
+  }
+
+  .top-header {
+    text-align: center;
+  }
+  .top-header h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: 1.5px;
+    color: var(--accent);
+    text-shadow: 0 0 18px var(--accent-glow);
+  }
+  .top-header p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--grey);
+  }
+
+  .workspace {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    align-items: flex-start;
+    justify-content: center;
+    max-width: 1260px;
+    width: 100%;
+  }
+
+  /* ================= SMARTWATCH PHYSICAL CHASSIS ================= */
+  .watch-assembly {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  .watch-strap-top, .watch-strap-bottom {
+    width: 220px;
+    height: 44px;
+    background: repeating-linear-gradient(0deg, #111827 0px, #111827 8px, #0b0f19 8px, #0b0f19 16px);
+    border-left: 3px solid #1e293b;
+    border-right: 3px solid #1e293b;
+  }
+  .watch-strap-top { border-radius: 18px 18px 0 0; }
+  .watch-strap-bottom { border-radius: 0 0 18px 18px; }
+
+  .watch-case {
+    position: relative;
+    padding: 18px;
+    border-radius: 54px;
+    background: linear-gradient(145deg, #273244 0%, #0f172a 50%, #1e293b 100%);
+    box-shadow:
+      0 25px 60px rgba(0,0,0,0.85),
+      0 0 35px var(--accent-glow),
+      inset 0 2px 4px rgba(255,255,255,0.22),
+      inset 0 -3px 6px rgba(0,0,0,0.8);
+    border: 2px solid #334155;
+  }
+
+  /* Crown & Side Physical Buttons */
+  .hw-btn-boot {
+    position: absolute;
+    right: -12px;
+    top: 110px;
+    width: 12px;
+    height: 54px;
+    background: linear-gradient(90deg, #334155, #64748b);
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+    border: 1px solid #475569;
+    box-shadow: 2px 0 8px rgba(0,0,0,0.5);
+  }
+  .hw-btn-boot:active { transform: translateX(-2px); }
+  .hw-btn-boot::after {
+    content: "BOOT";
+    position: absolute;
+    left: 16px;
+    top: 18px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 1px;
+  }
+
+  .hw-btn-pwr {
+    position: absolute;
+    right: -10px;
+    top: 200px;
+    width: 10px;
+    height: 38px;
+    background: linear-gradient(90deg, #475569, #ef4444);
+    border-radius: 0 6px 6px 0;
+    cursor: pointer;
+  }
+  .hw-btn-pwr:active { transform: translateX(-2px); }
+  .hw-btn-pwr::after {
+    content: "PWR";
+    position: absolute;
+    left: 14px;
+    top: 11px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #f87171;
+  }
+
+  .watch-bezel {
+    padding: 10px;
+    background: #030508;
+    border-radius: 40px;
+    border: 1px solid #1e293b;
+    position: relative;
+  }
+
+  /* ================= EXACT 368 x 448 AMOLED SCREEN ================= */
+  .amoled-screen {
+    width: 368px;
+    height: 448px;
+    background: #000000;
+    border-radius: 30px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 12px rgba(0, 245, 255, 0.08);
+    transition: filter 0.2s ease;
+  }
+
+  /* Dynamic Island Floating Status Pill (354 x 34 @ y=2) */
+  .status-pill {
+    position: absolute;
+    top: 2px;
+    left: 7px;
+    width: 354px;
+    height: 34px;
+    background: var(--card-bg);
+    border: 1px solid var(--accent);
+    border-radius: 17px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    z-index: 25;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.7);
+  }
+  .status-pill:active { transform: scale(0.98); }
+  .badge-mode {
+    width: 48px;
+    height: 22px;
+    border-radius: 11px;
+    background: #051E2E;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .badge-mode.red {
+    background: #2A0812;
+    border-color: var(--red);
+    color: var(--red);
+  }
+
+  /* TileViewport (368 x 410 @ bottom) */
+  .tileview {
+    position: absolute;
+    top: 38px;
+    left: 0;
+    width: 368px;
+    height: 410px;
+    overflow: hidden;
+  }
+  .tiles-track {
+    display: flex;
+    width: 3680px; /* 10 tiles * 368px */
+    height: 410px;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tile {
+    width: 368px;
+    height: 410px;
+    position: relative;
+    flex-shrink: 0;
+    background: #000000;
+  }
+
+  /* Glass Card & Touch Button primitives matching PwnUI.cpp */
+  .glass-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    padding: 8px;
+    position: relative;
+  }
+  .theme-border {
+    border-color: var(--accent) !important;
+  }
+  .theme-text {
+    color: var(--accent) !important;
+  }
+
+  .touch-btn {
+    background: var(--dark-grey);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    color: var(--white);
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+    text-align: center;
+  }
+  .touch-btn:hover { filter: brightness(1.18); }
+  .touch-btn:active {
+    transform: scale(0.95);
+    box-shadow: 0 0 14px var(--accent-glow);
+  }
+
+  /* Bottom Page Indicator Dots */
+  .dots-row {
+    position: absolute;
+    bottom: 3px;
+    left: 0;
+    width: 368px;
+    height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .page-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(148, 163, 184, 0.4);
+    transition: all 0.22s ease;
+  }
+  .page-dot.active {
+    width: 14px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  /* ================= TILE 0: CYBER-PET CORE ================= */
+  .face-visor {
+    position: absolute;
+    top: 46px;
+    left: 12px;
+    width: 344px;
+    height: 130px;
+    background: linear-gradient(180deg, #060A12 0%, #0D1526 100%);
+    border: 2px solid var(--accent);
+    border-radius: 24px;
+    box-shadow: 0 0 18px var(--accent-glow);
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.16s ease;
+  }
+  .face-visor-inner {
+    position: absolute;
+    inset: 6px;
+    border: 1px solid var(--accent);
+    opacity: 0.22;
+    border-radius: 18px;
+    pointer-events: none;
+  }
+  .hud-tag {
+    position: absolute;
+    top: 8px;
+    left: 14px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    opacity: 0.6;
+  }
+  .reaction-tag {
+    position: absolute;
+    top: 8px;
+    right: 14px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--red);
+    transition: transform 0.3s ease;
+  }
+  .cyber-eye {
+    position: absolute;
+    top: 32px;
+    width: 56px;
+    height: 58px;
+    background: var(--accent);
+    border-radius: 22px;
+    box-shadow: 0 0 14px var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: height 0.11s ease, top 0.11s ease;
+  }
+  .cyber-eye.left { left: 88px; }
+  .cyber-eye.right { right: 88px; }
+  .cyber-pupil {
+    width: 26px;
+    height: 30px;
+    background: #030509;
+    border-radius: 50%;
+    position: relative;
+    transition: transform 0.22s ease;
+  }
+  .cyber-highlight {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 9px;
+    height: 9px;
+    background: #ffffff;
+    border-radius: 50%;
+  }
+  .cyber-brow {
+    position: absolute;
+    top: 18px;
+    width: 48px;
+    height: 6px;
+    background: var(--accent);
+    border-radius: 3px;
+  }
+  .cyber-brow.left { left: 92px; }
+  .cyber-brow.right { right: 92px; }
+  .cyber-mouth {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-weight: 800;
+    font-size: 16px;
+    color: var(--accent);
+  }
+  .cyber-antenna {
+    position: absolute;
+    top: 4px;
+    width: 4px;
+    height: 20px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .cyber-antenna.left { left: 90px; }
+  .cyber-antenna.right { right: 90px; }
+  .cyber-antenna-tip {
+    position: absolute;
+    top: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .cyber-antenna-tip.left { left: 87px; background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .cyber-antenna-tip.right { right: 87px; background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .cyber-reticle {
+    position: absolute;
+    top: 25px;
+    right: 80px;
+    width: 72px;
+    height: 72px;
+    border: 2px dashed var(--amber);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: spinSlow 8s linear infinite;
+  }
+  .cyber-egg {
+    position: absolute;
+    inset: 14px 80px;
+    background: rgba(14, 26, 43, 0.78);
+    border: 2px solid var(--accent);
+    border-radius: 48px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--accent);
+  }
+  .level-banner {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1E1400;
+    border: 1px solid var(--amber);
+    color: var(--amber);
+    font-size: 13px;
+    font-weight: 800;
+    padding: 4px 14px;
+    border-radius: 12px;
+    z-index: 10;
+    display: none;
+  }
+
+  /* ================= TILE 1 & 2 ANIMATIONS ================= */
+  @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes sonarPulse {
+    0% { width: 22px; height: 22px; opacity: 1; }
+    100% { width: 132px; height: 132px; opacity: 0.08; }
+  }
+  .radar-sweep {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(0, 255, 136, 0.42) 0deg 45deg, transparent 45deg 360deg);
+    animation: spinSlow 2.4s linear infinite;
+  }
+  .sonar-ring {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--cyan);
+    border-radius: 50%;
+    animation: sonarPulse 2s infinite;
+  }
+  .sonar-ring.r2 {
+    border-color: var(--purple);
+    animation-delay: 1s;
+  }
+
+  /* ================= TILE 7: SCROLLABLE SETTINGS ================= */
+  .settings-scroll {
+    width: 368px;
+    height: 410px;
+    overflow-y: auto;
+    padding: 8px 12px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) transparent;
+  }
+  .settings-scroll::-webkit-scrollbar { width: 4px; }
+  .settings-scroll::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 2px; }
+
+  /* Custom Switch Widget */
+  .lv-switch {
+    width: 52px;
+    height: 26px;
+    background: #1e293b;
+    border-radius: 13px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.18s;
+    border: 1px solid #334155;
+  }
+  .lv-switch.checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .lv-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.18s;
+  }
+  .lv-switch.checked::after {
+    transform: translateX(26px);
+  }
+
+  /* Overlays */
+  .overlay-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .toast-pill {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0B1120;
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--white);
+    z-index: 55;
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.85);
+    pointer-events: none;
+    display: none;
+  }
+
+  /* ================= SIDEBAR SIMULATOR CONTROLS ================= */
+  .sim-panel {
+    width: 440px;
+    background: rgba(11, 17, 32, 0.88);
+    border: 1px solid #1e293b;
+    border-radius: 24px;
+    padding: 18px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sim-panel h2 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sim-section {
+    background: rgba(5, 8, 17, 0.7);
+    border: 1px solid #1e293b;
+    border-radius: 14px;
+    padding: 12px;
+  }
+  .sim-section h3 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--grey);
+    letter-spacing: 0.8px;
+  }
+  .tile-nav-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .sim-btn {
+    background: #151F34;
+    border: 1px solid #334155;
+    color: #f8fafc;
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s;
+    text-align: left;
+  }
+  .sim-btn:hover { border-color: var(--accent); background: #1e293b; }
+  .sim-btn.active {
+    border-color: var(--accent);
+    background: rgba(0, 245, 255, 0.14);
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<div class="top-header">
+  <h1>⚡ MINI LELE OS 3.0 — EMULADOR INTERATIVO 368×448 AMOLED ⚡</h1>
+  <p>Waveshare ESP32-S3-Touch-AMOLED-1.8 • SH8601 QSPI • FT3168/CST820 Touch • AXP2101 PMU • PCF85063 RTC • ES8311 Audio • QMI8658 IMU</p>
+</div>
+
+<div class="workspace">
+
+  <!-- ==================== SMARTWATCH PHYSICAL DEVICE ==================== -->
+  <div class="watch-assembly">
+    <div class="watch-strap-top"></div>
+    <div class="watch-case">
+      <div class="hw-btn-boot" title="Botão Físico BOOT (Clique: Tela On/Off | Segure: Menu Energia)" onclick="simBootBtn()" oncontextmenu="showPowerMenu(true); return false;"></div>
+      <div class="hw-btn-pwr" title="Menu de Energia" onclick="showPowerMenu(true)"></div>
+
+      <div class="watch-bezel">
+        <div class="amoled-screen" id="amoledScreen">
+
+          <!-- Dynamic Island Top Status Pill (Click opens Quick Control Center & Apps!) -->
+          <div class="status-pill" id="statusPill" onclick="toggleQuickDock()" title="Toque para abrir a Central Rápida & Todos os 10 Apps">
+            <div class="badge-mode" id="badgeMode">BLUE</div>
+            <span id="topClock" style="font-size:13px;font-weight:700;">12:00</span>
+            <span id="topWifi" style="color:var(--green);">📶 4</span>
+            <span id="topBle" style="color:var(--cyan);">ᛒ 5</span>
+            <span id="topSd" style="color:var(--green);">💾</span>
+            <span id="topBat">⚡🔋 88%</span>
+          </div>
+
+          <!-- 10-Tile Horizontal Viewport -->
+          <div class="tileview" id="tileViewport">
+            <div class="tiles-track" id="tilesTrack">
+
+              <!-- ================= TILE 0: CYBER-PET CORE ================= -->
+              <div class="tile">
+                <div style="position:absolute;top:6px;left:12px;width:344px;height:36px;display:flex;align-items:center;justify-content:space-between;">
+                  <span id="petName" class="theme-text" style="font-size:20px;font-weight:800;color:var(--cyan);">Lele</span>
+                  <span id="petLvlBadge" style="background:#241700;border:1px solid var(--amber);color:var(--amber);padding:4px 12px;border-radius:12px;font-size:13px;font-weight:800;">LVL 3</span>
+                  <span id="petStageBadge" style="background:#1E092B;border:1px solid var(--purple);color:var(--purple);padding:4px 12px;border-radius:12px;font-size:13px;font-weight:800;">Cyber</span>
+                </div>
+
+                <!-- FaceHandler Holographic Visor -->
+                <div class="face-visor" id="faceVisor" onclick="petClicked()">
+                  <div class="face-visor-inner"></div>
+                  <div class="hud-tag" id="hudStageTag">AI::CYBER</div>
+                  <div class="reaction-tag" id="reactionTag"></div>
+                  <div class="level-banner" id="levelBanner">★ LEVEL UP! NV.4 ★</div>
+
+                  <!-- Antennas (Stages 2 & 3) -->
+                  <div class="cyber-antenna left" id="antL"></div>
+                  <div class="cyber-antenna-tip left" id="antTipL"></div>
+                  <div class="cyber-antenna right" id="antR"></div>
+                  <div class="cyber-antenna-tip right" id="antTipR"></div>
+
+                  <!-- Eyebrows & Eyes -->
+                  <div class="cyber-brow left" id="browL"></div>
+                  <div class="cyber-brow right" id="browR"></div>
+                  <div class="cyber-eye left" id="eyeL">
+                    <div class="cyber-pupil" id="pupilL"><div class="cyber-highlight"></div></div>
+                  </div>
+                  <div class="cyber-eye right" id="eyeR">
+                    <div class="cyber-pupil" id="pupilR"><div class="cyber-highlight"></div></div>
+                  </div>
+
+                  <!-- Tactical Reticle (Stage 3 Legend) -->
+                  <div class="cyber-reticle" id="reticleRing" style="display:none;"></div>
+                  <!-- Cyber Egg Shell (Stage 0) -->
+                  <div class="cyber-egg" id="eggShell" style="display:none;">INCUBAÇÃO CYBER</div>
+
+                  <div class="cyber-mouth" id="cyberMouth">═══</div>
+                </div>
+
+                <!-- Dynamic Neural Speech Balloon -->
+                <div class="glass-card" style="position:absolute;top:182px;left:12px;width:344px;height:30px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;" id="petSpeech">
+                  » Monitorando 4 APs e 5 peers BLE.
+                </div>
+
+                <!-- XP Bar -->
+                <div class="glass-card" style="position:absolute;top:218px;left:12px;width:344px;height:38px;border-radius:12px;padding:5px 8px;">
+                  <div id="petXpText" style="font-size:11px;font-weight:700;color:var(--cyan);">XP: 45 / 100</div>
+                  <div style="width:100%;height:8px;background:var(--dark-grey);border-radius:4px;margin-top:4px;overflow:hidden;">
+                    <div id="petXpBar" style="width:45%;height:100%;background:var(--purple);transition:width 0.3s;"></div>
+                  </div>
+                </div>
+
+                <!-- Stats Row -->
+                <div class="glass-card" style="position:absolute;top:262px;left:12px;width:344px;height:68px;display:flex;align-items:center;justify-content:space-around;">
+                  <div style="width:104px;">
+                    <div id="petHungerText" style="font-size:12px;font-weight:700;color:var(--amber);">Energia: 85%</div>
+                    <div style="width:96px;height:8px;background:var(--dark-grey);border-radius:4px;margin-top:10px;overflow:hidden;">
+                      <div id="petHungerBar" style="width:85%;height:100%;background:var(--amber);transition:width 0.3s;"></div>
+                    </div>
+                  </div>
+                  <div style="width:104px;">
+                    <div id="petHappyText" style="font-size:12px;font-weight:700;color:var(--green);">Humor: 90%</div>
+                    <div style="width:96px;height:8px;background:var(--dark-grey);border-radius:4px;margin-top:10px;overflow:hidden;">
+                      <div id="petHappyBar" style="width:90%;height:100%;background:var(--green);transition:width 0.3s;"></div>
+                    </div>
+                  </div>
+                  <div style="width:86px;text-align:center;">
+                    <div style="font-size:11px;font-weight:700;color:var(--grey);">EAPOL</div>
+                    <div id="petEapolVal" style="font-size:18px;font-weight:800;color:var(--cyan);margin-top:4px;">2</div>
+                  </div>
+                </div>
+
+                <!-- 3 Big Touch Buttons (110x48px) -->
+                <div style="position:absolute;top:336px;left:12px;width:344px;height:52px;display:flex;justify-content:space-between;align-items:center;">
+                  <div class="touch-btn" id="btnPetCare" style="width:110px;height:48px;background:#0E2238;border-color:var(--cyan);" onclick="petAction('care')">Carinho</div>
+                  <div class="touch-btn" id="btnPetFeed" style="width:110px;height:48px;background:#261B06;border-color:var(--amber);" onclick="petAction('feed')">Alimentar</div>
+                  <div class="touch-btn" style="width:110px;height:48px;background:#220D30;border-color:var(--purple);" onclick="petAction('mood')">Humor</div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 1: WI-FI SPECTRUM ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;color:var(--green);">📶 WI-FI SPECTRUM</div>
+                <div id="wifiScanBadge" onclick="toggleWifiHop()" title="Toque para alternar Hopping 1..13 ou Canal Fixo" style="position:absolute;top:8px;right:14px;font-size:12px;font-weight:800;color:var(--green);cursor:pointer;">HOP 1..13</div>
+
+                <!-- Circular Radar -->
+                <div class="glass-card" style="position:absolute;top:28px;left:12px;width:138px;height:138px;border-radius:50%;border:2px solid var(--green);padding:0;overflow:hidden;">
+                  <div style="position:absolute;inset:20px;border:1px solid rgba(0,255,136,0.3);border-radius:50%;"></div>
+                  <div style="position:absolute;inset:44px;border:1px solid rgba(0,255,136,0.4);border-radius:50%;"></div>
+                  <div class="radar-sweep" id="radarSweep"></div>
+                  <div style="position:absolute;top:42px;left:86px;width:8px;height:8px;background:var(--green);border-radius:50%;box-shadow:0 0 6px var(--green);"></div>
+                  <div style="position:absolute;top:88px;left:38px;width:8px;height:8px;background:var(--amber);border-radius:50%;box-shadow:0 0 6px var(--amber);"></div>
+                  <div style="position:absolute;top:28px;left:52px;width:8px;height:8px;background:var(--cyan);border-radius:50%;box-shadow:0 0 6px var(--cyan);"></div>
+                </div>
+
+                <!-- Telemetry + 13-Ch Spectrum Bars -->
+                <div class="glass-card" style="position:absolute;top:28px;right:12px;width:198px;height:138px;">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+                    <span style="color:var(--green);" id="wifiApCount">APs: 4</span>
+                    <span style="color:var(--amber);">Open: 1</span>
+                  </div>
+                  <div style="font-size:12px;font-weight:700;color:var(--cyan);margin-top:6px;" id="wifiFrames">Frames: 1428</div>
+                  <div style="font-size:12px;font-weight:700;color:var(--purple);margin-top:6px;" id="wifiEapol">EAPOL: 2</div>
+                  <div style="font-size:12px;font-weight:700;color:var(--white);margin-top:6px;">ESP-NOW: 3</div>
+                  <div style="display:flex;align-items:flex-end;gap:4px;height:34px;margin-top:8px;" id="specBarsBox"></div>
+                </div>
+
+                <!-- Interactive AP List (Tap any row to inspect & lock channel!) -->
+                <div class="glass-card" style="position:absolute;top:174px;left:12px;width:344px;height:134px;font-family:'JetBrains Mono',monospace;font-size:11.5px;">
+                  <div style="color:var(--grey);font-size:11px;font-family:'Montserrat',sans-serif;font-weight:700;margin-bottom:6px;">REDES NO AR (Toque p/ Inspecionar & Fixar CH)</div>
+                  <div onclick="openWifiModal(0)" style="color:var(--white);line-height:23px;cursor:pointer;">CORP-5G-EXT        -48dBm CH01</div>
+                  <div onclick="openWifiModal(1)" style="color:var(--green);line-height:23px;cursor:pointer;">CAFE_VISITANTE     -54dBm CH06 OPEN</div>
+                  <div onclick="openWifiModal(2)" style="color:var(--white);line-height:23px;cursor:pointer;">LAB_SENTINEL_AP    -61dBm CH11</div>
+                  <div onclick="openWifiModal(3)" style="color:var(--white);line-height:23px;cursor:pointer;">IOT_MESH_NODE      -72dBm CH03</div>
+                </div>
+
+                <!-- Buttons -->
+                <div style="position:absolute;top:316px;left:12px;width:344px;height:52px;display:flex;justify-content:space-between;align-items:center;">
+                  <div class="touch-btn" style="width:166px;height:48px;background:#092617;border-color:var(--green);" onclick="showToast('Captura reiniciada (canais 1..13)');beep(2400,35);">↻ Nova Captura</div>
+                  <div class="touch-btn" id="btnSniffToggle" style="width:166px;height:48px;background:#0E1F33;border-color:var(--cyan);" onclick="toggleWifiSniffer()">Sniffer: ON</div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 2: BLE SONAR & FOXHUNT ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;color:var(--cyan);">ᛒ BLE SONAR & FOXHUNT</div>
+
+                <!-- Sonar Visual -->
+                <div class="glass-card" style="position:absolute;top:28px;left:12px;width:146px;height:138px;border-radius:20px;border-color:var(--cyan);overflow:hidden;">
+                  <div class="sonar-ring"></div>
+                  <div class="sonar-ring r2"></div>
+                  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:24px;color:var(--cyan);font-weight:800;">ᛒ</div>
+                </div>
+
+                <!-- Vendor Classification -->
+                <div class="glass-card" style="position:absolute;top:28px;right:12px;width:188px;height:138px;font-size:12px;font-weight:700;line-height:23px;">
+                  <div style="color:var(--white);">Total BLE: 5</div>
+                  <div style="color:var(--cyan);">Apple/FindMy: 2</div>
+                  <div style="color:var(--amber);">Flipper Zero: 1</div>
+                  <div style="color:var(--purple);">Trackers/Tile: 1</div>
+                  <div style="color:var(--red);">HID / Keyb: 1</div>
+                </div>
+
+                <!-- Foxhunt Proximity Radar -->
+                <div class="glass-card" style="position:absolute;top:172px;left:12px;width:344px;height:62px;display:flex;align-items:center;justify-content:space-between;padding:6px 12px;">
+                  <div style="font-size:11.5px;color:var(--grey);font-weight:700;">FOXHUNT RADAR:<br><span style="font-size:11px;">(Toque num alvo abaixo)</span></div>
+                  <div id="foxhuntStatus" style="font-size:14px;font-weight:800;color:var(--cyan);">inativo</div>
+                </div>
+
+                <!-- Interactive BLE Device Rows (Tap to open BLE Inspector & GATT Modal!) -->
+                <div class="glass-card" style="position:absolute;top:238px;left:12px;width:344px;height:106px;font-family:'JetBrains Mono',monospace;font-size:12px;">
+                  <div style="color:var(--grey);font-size:11px;font-family:'Montserrat',sans-serif;font-weight:700;margin-bottom:4px;">DISPOSITIVOS BLE (Toque p/ GATT & Foxhunt)</div>
+                  <div class="ble-row" id="bleRow0" onclick="openBleModal(0)" style="color:var(--cyan);line-height:25px;cursor:pointer;">  Flipper Make      -46dBm</div>
+                  <div class="ble-row" id="bleRow1" onclick="openBleModal(1)" style="color:var(--cyan);line-height:25px;cursor:pointer;">  AirTag FindMy     -58dBm</div>
+                  <div class="ble-row" id="bleRow2" onclick="openBleModal(2)" style="color:var(--cyan);line-height:25px;cursor:pointer;">  Keychron K2 HID   -67dBm</div>
+                </div>
+
+                <div style="position:absolute;top:348px;left:12px;width:344px;height:48px;display:flex;justify-content:space-between;">
+                  <div class="touch-btn" style="width:166px;height:44px;background:#0A2430;border-color:var(--cyan);" onclick="showToast('Varredura BLE iniciada (2s async)...');beep(2200,25);">ᛒ Scan BLE</div>
+                  <div class="touch-btn" style="width:166px;height:44px;background:#241015;border-color:var(--red);" onclick="selectFoxhunt(-1);showToast('Inventário BLE limpo');beep(1200,35);">🗑 Limpar</div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 3: LABORATORIO & AUDITORIA ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;color:var(--red);">⚠ LABORATÓRIO & AUDITORIA</div>
+
+                <div class="glass-card" id="armGateCard" onclick="checkArmGate()" style="position:absolute;top:32px;left:12px;width:344px;height:68px;border:2px solid var(--red);cursor:pointer;">
+                  <div id="armTitleLbl" style="font-size:14px;font-weight:800;color:var(--green);">GATE: MODO BLUE (Seguro)</div>
+                  <div id="armSubLbl" style="font-size:11.5px;color:var(--grey);margin-top:8px;">Allowlist: 3 BSSIDs • Térmico: OK (37°C)</div>
+                </div>
+
+                <!-- 2x2 Tactical Grid -->
+                <div style="position:absolute;top:108px;left:12px;width:344px;height:214px;display:grid;grid-template-columns:166px 166px;grid-template-rows:100px 100px;justify-content:space-between;align-content:space-between;">
+                  <div class="glass-card" onclick="togglePortalLab()" style="border-color:var(--red);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:10px;">
+                    <div style="font-size:13.5px;font-weight:800;">📶 Portal Lab<br>SoftAP</div>
+                    <div id="portalStateLbl" style="font-size:12px;font-weight:800;color:var(--cyan);">PARADO (0 creds)</div>
+                  </div>
+                  <div class="glass-card" onclick="showToast('ESP-NOW: 3 peers salvos em /reports/');beep(2300,35);" style="border-color:var(--amber);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:10px;">
+                    <div style="font-size:13.5px;font-weight:800;">💾 ESP-NOW<br>Exportar .MD</div>
+                    <div style="font-size:12px;font-weight:800;color:var(--amber);">3 peers vistos</div>
+                  </div>
+                  <div class="glass-card" onclick="toggleDeauthLab()" style="border-color:var(--red);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:10px;">
+                    <div style="font-size:13.5px;font-weight:800;">⚡ Deauth Lab<br>(Allowlist)</div>
+                    <div id="deauthStateLbl" style="font-size:12px;font-weight:800;color:var(--red);">PARADO (0 tx)</div>
+                  </div>
+                  <div class="glass-card" onclick="showToast('Relatório WPS salvo (2 ON / 1 LOCK)');beep(2350,35);" style="border-color:var(--purple);cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;padding:10px;">
+                    <div style="font-size:13.5px;font-weight:800;">📄 WPS Audit<br>Exportar .MD</div>
+                    <div style="font-size:12px;font-weight:800;color:var(--purple);">2 ON / 1 LOCK</div>
+                  </div>
+                </div>
+
+                <div style="position:absolute;bottom:16px;width:100%;text-align:center;font-size:11.5px;color:var(--grey);font-weight:600;">
+                  Gate Hardware: GPIO17 + /allowlist/bssid.txt
+                </div>
+              </div>
+
+              <!-- ================= TILE 4: TELEMETRIA PCAP & SD ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;color:var(--amber);">💾 TELEMETRIA PCAP & SD</div>
+
+                <div class="glass-card" style="position:absolute;top:32px;left:12px;width:344px;height:72px;border:2px solid var(--amber);">
+                  <div id="pcapHandshakeBig" style="font-size:20px;font-weight:800;color:var(--amber);">2 HANDSHAKES</div>
+                  <div style="font-size:11.5px;color:var(--grey);margin-top:6px;">Pacotes EAPOL 802.1X persistidos em /capturas/</div>
+                </div>
+
+                <div class="glass-card" style="position:absolute;top:112px;left:12px;width:344px;height:62px;">
+                  <div style="font-size:12px;font-weight:700;">SD_MMC: 412 / 15120 MB (2%)</div>
+                  <div style="width:100%;height:8px;background:var(--dark-grey);border-radius:4px;margin-top:12px;overflow:hidden;">
+                    <div style="width:12%;height:100%;background:var(--green);"></div>
+                  </div>
+                </div>
+
+                <div class="glass-card" id="pcapConsole" style="position:absolute;top:182px;left:12px;width:344px;height:150px;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--green);line-height:22px;">
+                  [+] Frames 802.11: 1428<br>
+                  [+] Handshakes EAPOL: 2<br>
+                  [i] Sniffer: ATIVO (CH 6)<br>
+                  [i] Portal Creds: 0<br>
+                  [*] PCAP: /capturas/cap_108.pcap
+                </div>
+
+                <div style="position:absolute;top:340px;left:12px;width:344px;display:flex;justify-content:space-between;">
+                  <div class="touch-btn" style="width:166px;height:46px;border-color:var(--green);" onclick="showToast('Novo arquivo PCAP iniciado!');beep(2400,30);">＋ Novo PCAP</div>
+                  <div class="touch-btn" style="width:166px;height:46px;border-color:var(--amber);" onclick="showToast('Sincronizando PCAPs com servidor...');beep(2100,30);">⇧ Upload Cloud</div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 5: HARDWARE, PMU & IMU ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;color:var(--white);">⚡ HARDWARE, PMU & IMU</div>
+
+                <!-- 3 Radial Gauges -->
+                <div class="glass-card" style="position:absolute;top:30px;left:12px;width:344px;height:92px;display:flex;justify-content:space-around;align-items:center;">
+                  <div style="width:76px;height:76px;border-radius:50%;border:6px solid var(--green);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;" id="hwBatArc">88%</div>
+                  <div style="width:76px;height:76px;border-radius:50%;border:6px solid var(--cyan);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;">37°C</div>
+                  <div style="width:76px;height:76px;border-radius:50%;border:6px solid var(--purple);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;">46%</div>
+                </div>
+
+                <!-- QMI8658 Artificial Horizon (Interactive on mouse move!) -->
+                <div class="glass-card" id="horizonBox" onmousemove="tiltHorizon(event)" onmouseleave="resetHorizon()" style="position:absolute;top:128px;left:12px;width:344px;height:146px;border-color:var(--cyan);cursor:crosshair;">
+                  <div style="text-align:center;font-size:11.5px;font-weight:800;color:var(--cyan);">QMI8658 6-AXIS GYRO HORIZON (Mova o mouse)</div>
+                  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-52%);width:88px;height:88px;border:1px solid rgba(0,245,255,0.3);border-radius:50%;"></div>
+                  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-52%);width:52px;height:52px;border:1px solid var(--cyan);border-radius:50%;"></div>
+                  <div id="horizonBubble" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-52%);width:16px;height:16px;background:var(--amber);border-radius:50%;box-shadow:0 0 12px var(--amber);transition:transform 0.08s ease;"></div>
+                  <div id="imuAnglesLbl" style="position:absolute;bottom:6px;width:100%;left:0;text-align:center;font-size:12px;font-weight:700;">PITCH: +0°   ROLL: +0°   G: 1.0</div>
+                </div>
+
+                <!-- PMU AXP2101 + CPU Clock Selector -->
+                <div class="glass-card" style="position:absolute;top:280px;left:12px;width:344px;height:102px;">
+                  <div style="font-size:11px;font-weight:700;color:var(--grey);">AXP2101 PMU & ESP32-S3 CLOCK</div>
+                  <div style="font-size:12px;font-weight:700;margin-top:4px;">4.14V • USB-C • PSRAM Livre: 8012 KB</div>
+                  <div class="touch-btn" id="hwCpuBtn" onclick="cycleCpuMode()" style="width:324px;height:38px;margin-top:8px;border-color:var(--cyan);font-size:12px;">
+                    CPU: 240 MHz (TURBO MAX)
+                  </div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 6: HYPER SMARTWATCH WATCHFACE ================= -->
+              <div class="tile" onclick="cycleTheme(event)" style="cursor:pointer;">
+                <div style="position:absolute;top:4px;left:12px;width:344px;display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;">
+                  <span id="wfThemeBadge" class="theme-text" style="color:var(--cyan);">CHRONO :: CYBER NEON</span>
+                  <span style="color:var(--grey);">TOQUE P/ TEMA</span>
+                </div>
+
+                <!-- Dual Concentric Chrono Rings -->
+                <div style="position:absolute;top:42px;left:59px;width:250px;height:250px;">
+                  <svg width="250" height="250" viewBox="0 0 250 250">
+                    <!-- Outer Seconds Ring -->
+                    <circle cx="125" cy="125" r="118" fill="none" stroke="#151F34" stroke-width="5"/>
+                    <circle id="wfSecArc" cx="125" cy="125" r="118" fill="none" stroke="var(--accent)" stroke-width="8"
+                            stroke-linecap="round" stroke-dasharray="741" stroke-dashoffset="200"
+                            transform="rotate(-90 125 125)"/>
+                    <!-- Inner Battery Ring -->
+                    <circle cx="125" cy="125" r="103" fill="none" stroke="#0B1220" stroke-width="3"/>
+                    <circle cx="125" cy="125" r="103" fill="none" stroke="#00FF88" stroke-width="4"
+                            stroke-linecap="round" stroke-dasharray="647" stroke-dashoffset="78"
+                            transform="rotate(-90 125 125)"/>
+                  </svg>
+
+                  <!-- Watchface Center Typography -->
+                  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                    <div id="wfDate" class="theme-text" style="font-size:12px;font-weight:800;color:var(--cyan);margin-bottom:2px;">SEG 23 NOV 2026</div>
+                    <div id="wfTime" style="font-size:48px;font-weight:800;line-height:50px;letter-spacing:1px;">12:00</div>
+                    <div id="wfSecPill" style="font-size:14px;font-weight:800;color:var(--amber);margin-top:4px;">:42 • 240 MHz</div>
+                    <div style="font-size:12px;font-weight:800;color:var(--green);margin-top:8px;">⚡ BAT 88% • 37°C</div>
+                    <div style="font-size:11px;font-weight:700;color:var(--grey);margin-top:3px;">WIFI:4   BLE:5   EAPOL:2</div>
+                  </div>
+                </div>
+
+                <!-- Bottom Card -> Jump to Clock Settings -->
+                <div class="glass-card" onclick="event.stopPropagation();setTile(7);beep(2300,25);" style="position:absolute;bottom:16px;left:12px;width:344px;height:58px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--green);cursor:pointer;">
+                  Lele ( ^ _ ^ ) • Lv.3 (Cyber) • ⚙ Ajustes do Relógio
+                </div>
+              </div>
+
+              <!-- ================= TILE 7: CONFIGURACOES DO RELOGIO (SCROLLABLE!) ================= -->
+              <div class="tile">
+                <div class="settings-scroll">
+                  <div class="theme-text" style="font-size:15px;font-weight:800;color:var(--white);padding-left:2px;">⚙ CONFIGURAÇÕES DO RELÓGIO</div>
+
+                  <!-- Card 1: Brilho AMOLED -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13px;font-weight:800;">👁 BRILHO DA TELA AMOLED</span>
+                      <span id="cfgBriLbl" style="font-size:15px;font-weight:800;color:var(--cyan);">85%</span>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                      <div class="touch-btn" style="width:54px;height:44px;font-size:18px;" onclick="adjustBrightness(-15)">−</div>
+                      <input type="range" id="cfgBriSlider" min="15" max="100" value="85" oninput="setBrightness(this.value)" style="flex:1;accent-color:var(--accent);height:18px;cursor:pointer;">
+                      <div class="touch-btn" style="width:54px;height:44px;font-size:18px;" onclick="adjustBrightness(15)">＋</div>
+                    </div>
+                  </div>
+
+                  <!-- Card 2: Tempo de Tela Acesa (4 Big Pill Buttons) -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13px;font-weight:800;">🔔 TEMPO DE TELA ACESA</span>
+                      <span id="cfgTmoLbl" style="font-size:15px;font-weight:800;color:var(--amber);">30 s</span>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;gap:6px;">
+                      <div class="touch-btn tmo-pill" onclick="setTmo(15, this)" style="flex:1;height:44px;border-color:var(--card-border);">15s</div>
+                      <div class="touch-btn tmo-pill" onclick="setTmo(30, this)" style="flex:1;height:44px;border-color:var(--amber);background:#281B00;">30s</div>
+                      <div class="touch-btn tmo-pill" onclick="setTmo(60, this)" style="flex:1;height:44px;border-color:var(--card-border);">60s</div>
+                      <div class="touch-btn tmo-pill" onclick="setTmo(120, this)" style="flex:1;height:44px;border-color:var(--card-border);">120s</div>
+                    </div>
+                  </div>
+
+                  <!-- Card 3: Tema Visual & Watchface (2x2 Big Buttons) -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="font-size:13px;font-weight:800;margin-bottom:10px;">🎨 ESTILO & TEMA DO RELÓGIO</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                      <div class="touch-btn" style="height:46px;border-color:var(--cyan);color:var(--cyan);" onclick="applyTheme(0)">◈ CYBER NEON</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--green);color:var(--green);" onclick="applyTheme(1)">◈ MATRIX</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--amber);color:var(--amber);" onclick="applyTheme(2)">◈ SOLAR ULTRA</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--white);color:var(--white);" onclick="applyTheme(3)">◈ STEALTH</div>
+                    </div>
+                  </div>
+
+                  <!-- Card 4: Acertar Hora & Data (RTC PCF85063 Direto na Tela!) -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="font-size:13px;font-weight:800;">🕒 ACERTAR HORA & DATA (RTC)</div>
+                    <div id="cfgRtcPreview" style="font-size:14px;font-weight:800;color:var(--cyan);margin:6px 0 10px;">12:00  •  SEG 23 NOV 2026</div>
+                    <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:8px;">
+                      <div class="touch-btn" style="flex:1;height:42px;font-size:12px;" onclick="adjClock(1,0,0,0)">HORA +</div>
+                      <div class="touch-btn" style="flex:1;height:42px;font-size:12px;" onclick="adjClock(0,1,0,0)">MIN +</div>
+                      <div class="touch-btn" style="flex:1;height:42px;font-size:12px;border-color:var(--amber);" onclick="adjClock(0,0,1,0)">DIA +</div>
+                      <div class="touch-btn" style="flex:1;height:42px;font-size:12px;border-color:var(--amber);" onclick="adjClock(0,0,0,1)">MÊS +</div>
+                    </div>
+                    <div class="touch-btn" style="width:100%;height:38px;border-color:var(--green);font-size:12px;" onclick="showToast('Relógio PCF85063 sincronizado via NTP!');beep(2400,35);">
+                      📶 Sincronizar Relógio via NTP Wi-Fi
+                    </div>
+                  </div>
+
+                  <!-- Card 5: Audio ES8311 & Voz Offline -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                      <span style="font-size:13px;font-weight:800;">🔊 SOM ES8311 & VOZ OFFLINE</span>
+                      <span id="cfgVolLbl" style="font-size:15px;font-weight:800;color:var(--green);">75%</span>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+                      <div class="touch-btn" style="width:68px;height:42px;border-color:var(--green);" onclick="adjVolume(-15)">VOL −</div>
+                      <div style="flex:1;height:14px;background:var(--dark-grey);border-radius:7px;overflow:hidden;">
+                        <div id="cfgVolBar" style="width:75%;height:100%;background:var(--green);transition:width 0.2s;"></div>
+                      </div>
+                      <div class="touch-btn" style="width:68px;height:42px;border-color:var(--green);" onclick="adjVolume(15)">VOL ＋</div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13.5px;font-weight:700;">Amplificador de Áudio</span>
+                      <div class="lv-switch checked" onclick="this.classList.toggle('checked');soundEnabled=this.classList.contains('checked');showToast(soundEnabled?'Áudio ES8311 ativado':'Áudio silenciado');"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:13.5px;font-weight:700;">Comandos de Voz (VAD)</span>
+                      <div class="lv-switch" onclick="this.classList.toggle('checked');beep(2450,30);showToast(this.classList.contains('checked')?'Voz Offline VAD ligada':'Voz Offline desligada');"></div>
+                    </div>
+                  </div>
+
+                  <!-- Card 6: Performance CPU & Radios -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="font-size:13px;font-weight:800;margin-bottom:8px;">⚡ PERFORMANCE CPU & RÁDIOS</div>
+                    <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:12px;">
+                      <div class="touch-btn cpu-pill" onclick="setCpuMode(0)" style="flex:1;height:42px;font-size:12px;border-color:var(--card-border);">ECO 80M</div>
+                      <div class="touch-btn cpu-pill" onclick="setCpuMode(1)" style="flex:1;height:42px;font-size:12px;border-color:var(--card-border);">BAL 160M</div>
+                      <div class="touch-btn cpu-pill" onclick="setCpuMode(2)" style="flex:1;height:42px;font-size:12px;border-color:var(--cyan);background:#0A2636;">MAX 240M</div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13.5px;font-weight:700;">Sniffer Wi-Fi Ativo</span>
+                      <div class="lv-switch checked" onclick="this.classList.toggle('checked');toggleWifiSniffer();"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13.5px;font-weight:700;">Scan BLE Periódico</span>
+                      <div class="lv-switch checked" onclick="this.classList.toggle('checked');beep(2200,25);showToast('Configuração BLE atualizada');"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:13.5px;font-weight:700;">Deep Sleep Automático</span>
+                      <div class="lv-switch checked" onclick="this.classList.toggle('checked');beep(2200,25);showToast('Deep Sleep Auto atualizado');"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:13.5px;font-weight:700;color:var(--cyan);">Levantar Pulso (Hora)</span>
+                      <div class="lv-switch checked" id="swWristWake" onclick="this.classList.toggle('checked');wristWakeEnabled=this.classList.contains('checked');beep(2450,25);showToast(wristWakeEnabled?'Gesto de pulso ATIVO (Levantar acende / Abaixar apaga)':'Gesto de pulso desativado');"></div>
+                    </div>
+                  </div>
+
+                  <!-- Card 7: Utilitarios & Sistema (2x2 Big Buttons) -->
+                  <div class="glass-card" style="width:344px;padding:10px;flex-shrink:0;">
+                    <div style="font-size:13px;font-weight:800;margin-bottom:10px;">🛠 UTILITÁRIOS & SISTEMA</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                      <div class="touch-btn" style="height:46px;border-color:var(--cyan);" onclick="showAod(true)">☾ Modo AOD</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--white);" onclick="showTorch(true)">☀ Lanterna</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--amber);" onclick="showPowerMenu(true)">⚡ Energia</div>
+                      <div class="touch-btn" style="height:46px;border-color:var(--red);background:#240D14;" onclick="applyTheme(0);setBrightness(85);showToast('Configurações restauradas!');beep(1400,50);">↺ Reset Fab.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ================= TILE 8: IR UNIVERSAL REMOTE ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;">▶ IR UNIVERSAL REMOTE</div>
+                <div style="position:absolute;top:8px;right:12px;font-size:12px;font-weight:700;color:var(--cyan);">RX:ON TX:ON 38k</div>
+
+                <div class="glass-card" style="position:absolute;top:28px;left:12px;width:344px;height:58px;">
+                  <div style="font-size:11px;font-weight:700;color:var(--grey);">RECEPTOR IR (38 kHz)</div>
+                  <div id="irDecodeLbl" style="font-size:12px;font-weight:700;color:var(--green);margin-top:8px;">NEC 0x20DF10EF (32 bits)</div>
+                  <div class="lv-switch checked" style="position:absolute;top:6px;right:8px;" onclick="this.classList.toggle('checked');beep(2200,20);"></div>
+                </div>
+
+                <div style="position:absolute;top:92px;left:12px;width:344px;display:flex;justify-content:space-between;">
+                  <div class="touch-btn" style="width:108px;height:34px;font-size:12px;" onclick="showToast('Sinal IR reenviado!');beep(2400,25);">REPETIR</div>
+                  <div class="touch-btn" style="width:108px;height:34px;font-size:12px;" onclick="setTile(9);showToast('Modo cópia: aponte o controle para GPIO18');beep(2200,30);">COPIAR</div>
+                  <div class="touch-btn" style="width:116px;height:34px;font-size:12px;" onclick="showToast('Salvo no slot #3!');beep(2600,35);">SALVAR</div>
+                </div>
+
+                <!-- 6 Category Chips -->
+                <div style="position:absolute;top:130px;left:12px;width:344px;display:flex;justify-content:space-between;">
+                  <div class="touch-btn ir-cat" onclick="setIrCat(0,this)" style="width:54px;height:30px;font-size:11.5px;">TV</div>
+                  <div class="touch-btn ir-cat" onclick="setIrCat(1,this)" style="width:54px;height:30px;font-size:11.5px;border-color:var(--card-border);">AR</div>
+                  <div class="touch-btn ir-cat" onclick="setIrCat(2,this)" style="width:54px;height:30px;font-size:11.5px;border-color:var(--card-border);">SOM</div>
+                  <div class="touch-btn ir-cat" onclick="setIrCat(3,this)" style="width:54px;height:30px;font-size:11.5px;border-color:var(--card-border);">PROJ</div>
+                  <div class="touch-btn ir-cat" onclick="setIrCat(4,this)" style="width:54px;height:30px;font-size:11.5px;border-color:var(--card-border);">VENT</div>
+                  <div class="touch-btn ir-cat" onclick="setIrCat(5,this)" style="width:54px;height:30px;font-size:11.5px;border-color:var(--card-border);">LUZ</div>
+                </div>
+
+                <!-- Brand Selector (Tap center label to open Fast Grid Brand Picker!) -->
+                <div class="glass-card" style="position:absolute;top:164px;left:12px;width:344px;height:36px;padding:2px;display:flex;align-items:center;justify-content:space-between;border-color:var(--cyan);">
+                  <div class="touch-btn" style="width:38px;height:30px;" onclick="cycleIrBrand(-1)">&lt;</div>
+                  <div id="irBrandLbl" onclick="openIrBrandPicker()" title="Toque para abrir a Lista Rápida de Marcas e Modelos" style="font-size:12px;font-weight:700;color:var(--cyan);cursor:pointer;flex:1;text-align:center;">☰ LG — Smart TV NEC</div>
+                  <div class="touch-btn" style="width:38px;height:30px;" onclick="cycleIrBrand(1)">&gt;</div>
+                </div>
+
+                <!-- 12-Key Grid -->
+                <div class="glass-card" id="irKeysGrid" style="position:absolute;top:204px;left:12px;width:344px;height:136px;display:grid;grid-template-columns:repeat(4, 1fr);gap:4px;padding:4px;">
+                  <div class="touch-btn" onclick="sendIrKey('PWR')">PWR *</div>
+                  <div class="touch-btn" onclick="sendIrKey('MUTE')">MUTE</div>
+                  <div class="touch-btn" onclick="sendIrKey('VOL+')">VOL+</div>
+                  <div class="touch-btn" onclick="sendIrKey('VOL-')">VOL-</div>
+                  <div class="touch-btn" onclick="sendIrKey('CH+')">CH+</div>
+                  <div class="touch-btn" onclick="sendIrKey('CH-')">CH-</div>
+                  <div class="touch-btn" onclick="sendIrKey('SRC')">SRC</div>
+                  <div class="touch-btn" onclick="sendIrKey('MENU')">MENU</div>
+                  <div class="touch-btn" onclick="sendIrKey('UP')">▲</div>
+                  <div class="touch-btn" onclick="sendIrKey('DOWN')">▼</div>
+                  <div class="touch-btn" onclick="sendIrKey('OK')">OK</div>
+                  <div class="touch-btn" onclick="sendIrKey('BACK')">BACK</div>
+                </div>
+
+                <div style="position:absolute;top:344px;left:12px;width:344px;display:flex;align-items:center;justify-content:space-between;">
+                  <div class="touch-btn" style="width:134px;height:34px;font-size:12px;border-color:var(--amber);" onclick="showToast('Blast POWER transmitindo...');beep(2100,30);">BLAST POWER</div>
+                  <span style="font-size:11.5px;color:var(--amber);font-weight:700;">387 controles IR (Willy DB)</span>
+                </div>
+              </div>
+
+              <!-- ================= TILE 9: IR CLONER & BINDER ================= -->
+              <div class="tile">
+                <div class="theme-text" style="position:absolute;top:6px;left:14px;font-size:15px;font-weight:800;">📋 IR CLONER & BINDER</div>
+
+                <div class="glass-card" style="position:absolute;top:28px;left:12px;width:344px;height:66px;">
+                  <div id="irCopyState" style="font-size:12px;font-weight:700;color:var(--cyan);">Sinal capturado e pronto!</div>
+                  <div style="font-size:12px;font-weight:700;color:var(--green);margin-top:12px;">NEC 0x20DF10EF (32 bits @ 38kHz)</div>
+                </div>
+
+                <div style="position:absolute;top:98px;left:12px;width:344px;display:flex;justify-content:space-between;">
+                  <div class="touch-btn" style="width:138px;height:36px;font-size:12px;" onclick="document.getElementById('irCopyState').textContent='CÓPIA ARMADA — aponte o controle';showToast('Cópia ARMADA no GPIO18!');beep(2400,30);">ARMAR CÓPIA</div>
+                  <div class="touch-btn" style="width:200px;height:36px;font-size:12px;" onclick="showToast('Sinal IR reenviado (GPIO47)!');beep(2400,25);">REPETIR ÚLTIMO</div>
+                </div>
+
+                <div class="glass-card" style="position:absolute;top:140px;left:12px;width:344px;height:138px;">
+                  <div style="font-size:11px;font-weight:700;color:var(--grey);margin-bottom:4px;">APRENDIDOS (3/24)</div>
+                  <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;line-height:20px;">
+                    <div style="color:var(--green);">» #0 TV LG Power | NEC (32b)</div>
+                    <div style="color:var(--white);">  #1 Ar Gree 22C | GREE (64b)</div>
+                    <div style="color:var(--white);">  #2 Fita LED ON | NEC (32b)</div>
+                  </div>
+                  <div style="position:absolute;bottom:6px;left:6px;right:6px;display:flex;justify-content:space-between;">
+                    <div class="touch-btn" style="width:46px;height:30px;" onclick="beep(1900,20)">▲</div>
+                    <div class="touch-btn" style="width:46px;height:30px;" onclick="beep(2100,20)">▼</div>
+                    <div class="touch-btn" style="width:108px;height:30px;font-size:12px;" onclick="showToast('Transmitindo slot #0');beep(2400,25);">ENVIAR</div>
+                    <div class="touch-btn" style="width:108px;height:30px;font-size:12px;border-color:var(--red);" onclick="showToast('Slot removido');beep(1500,30);">APAGAR</div>
+                  </div>
+                </div>
+
+                <div class="glass-card" style="position:absolute;top:284px;left:12px;width:344px;height:96px;">
+                  <div style="font-size:11px;font-weight:700;color:var(--grey);">VINCULAR TECLA AO SLOT SELECIONADO:</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+                    <span id="irBindKeyLbl" style="font-size:12px;font-weight:800;color:var(--amber);">tecla: POWER [*]</span>
+                    <div style="display:flex;gap:6px;">
+                      <div class="touch-btn" style="width:96px;height:32px;font-size:11.5px;" onclick="cycleBindKey()">TECLA &gt;</div>
+                      <div class="touch-btn" style="width:76px;height:32px;font-size:11.5px;border-color:var(--green);" onclick="showToast('Tecla vinculada ao slot #0!');beep(2600,35);">VINCULAR</div>
+                    </div>
+                  </div>
+                  <div style="font-size:11px;color:var(--grey);margin-top:10px;">Teclas vinculadas exibem '*' no controle IR Remote.</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Bottom 10-Page Indicator Dots -->
+          <div class="dots-row" id="dotsRow"></div>
+
+          <!-- ================= OVERLAY: QUICK CONTROL CENTER & APPS ================= -->
+          <div class="overlay-screen" id="quickDockOverlay" style="background:rgba(0,0,0,0.82);" onclick="toggleQuickDock()">
+            <div class="glass-card" onclick="event.stopPropagation()" style="width:352px;height:404px;border:2px solid var(--accent);border-radius:22px;padding:10px;">
+              <div class="theme-text" style="text-align:center;font-size:13.5px;font-weight:800;margin-bottom:8px;">⌂ CENTRAL RÁPIDA & APPS</div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+                <div class="touch-btn" style="width:78px;height:44px;border-color:var(--white);font-size:12px;" onclick="toggleQuickDock();showTorch(true);">☀ Luz</div>
+                <div class="touch-btn" style="width:78px;height:44px;border-color:var(--cyan);font-size:12px;" onclick="toggleQuickDock();cycleTheme(event);">↻ Tema</div>
+                <div class="touch-btn" style="width:78px;height:44px;border-color:var(--purple);font-size:12px;" onclick="toggleQuickDock();showAod(true);">☾ AOD</div>
+                <div class="touch-btn" style="width:78px;height:44px;border-color:var(--red);font-size:12px;" onclick="toggleQuickDock();showPowerMenu(true);">⚡ Pwr</div>
+              </div>
+              <div style="display:grid;grid-template-columns:160px 160px;justify-content:space-between;gap:6px;" id="quickDockGrid"></div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: POWER MENU ================= -->
+          <div class="overlay-screen" id="powerMenuOverlay" style="background:rgba(0,0,0,0.82);" onclick="showPowerMenu(false)">
+            <div class="glass-card" onclick="event.stopPropagation()" style="width:320px;height:252px;border:2px solid var(--accent);border-radius:20px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div class="theme-text" style="text-align:center;font-size:15px;font-weight:800;">CONTROLE DE ENERGIA</div>
+              <div class="touch-btn" style="height:50px;border-color:var(--red);color:var(--red);font-size:14px;" onclick="showPowerMenu(false);showAod(true);showToast('Entrando em Deep Sleep...');">⏻  Deep Sleep (Desligar)</div>
+              <div class="touch-btn" style="height:50px;border-color:var(--amber);color:var(--amber);font-size:14px;" onclick="showPowerMenu(false);showBootSplash();">↻  Reiniciar Sistema</div>
+              <div class="touch-btn" style="height:50px;border-color:var(--cyan);color:var(--cyan);font-size:14px;" onclick="showPowerMenu(false);showAod(true);">☾  Apagar Tela AMOLED</div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: TRUE AMOLED 0mA SCREEN OFF (WRIST LOWERED) ================= -->
+          <div class="overlay-screen" id="screenOffOverlay" style="background:#000000;cursor:pointer;" onclick="touchWakeFromOff()">
+            <div style="border:1px dashed #1e293b;border-radius:16px;padding:12px 16px;text-align:center;">
+              <div style="font-size:12px;font-weight:800;color:#334155;">SH8601 AMOLED OFF (0.0 mA)</div>
+              <div style="font-size:11px;font-weight:700;color:#00FF88;opacity:0.65;margin-top:4px;">CPU: 80 MHz ECO • Wi-Fi Modem Sleep</div>
+              <div style="font-size:11px;color:#475569;margin-top:10px;">⌚ Levante o Pulso ou Toque p/ Ver a Hora</div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: AOD SCREENSAVER ================= -->
+          <div class="overlay-screen" id="aodOverlay" style="background:#000000;cursor:pointer;" onclick="showAod(false)">
+            <div id="aodTime" class="theme-text" style="font-size:48px;font-weight:800;opacity:0.75;">12:00</div>
+            <div id="aodDate" style="font-size:14px;color:var(--grey);font-weight:700;margin-top:8px;">SEG 23 NOV 2026</div>
+            <div style="font-size:20px;color:var(--cyan);opacity:0.65;font-weight:700;margin-top:26px;">( - _ - ) zZz</div>
+            <div style="font-size:11px;color:#475569;margin-top:45px;">(Toque para acordar a tela)</div>
+          </div>
+
+          <!-- ================= OVERLAY: AMOLED TORCH ================= -->
+          <div class="overlay-screen" id="torchOverlay" style="background:#FFFFFF;color:#0f172a;cursor:pointer;" onclick="showTorch(false)">
+            <div style="font-size:18px;font-weight:800;text-align:center;">☀ LANTERNA AMOLED<br><span style="font-size:13px;font-weight:600;color:#475569;">(Toque para desligar)</span></div>
+          </div>
+
+          <!-- ================= OVERLAY: BOOT SPLASH ================= -->
+          <div class="overlay-screen" id="bootOverlay" style="background:#000000;">
+            <div style="width:165px;height:165px;border-radius:50%;border:5px solid var(--cyan);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 25px var(--accent-glow);">
+              <div style="font-size:22px;font-weight:800;">MINI LELE</div>
+              <div style="font-size:10.5px;color:var(--cyan);font-weight:700;margin-top:4px;">HYPER-AMOLED OS 3.0</div>
+            </div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--green);line-height:20px;margin-top:22px;">
+              [OK] SH8601 368x448 AMOLED QSPI<br>
+              [OK] AXP2101 PMU POWER RAILS<br>
+              [OK] PCF85063 HARDWARE RTC<br>
+              [OK] ES8311 I2S AUDIO CODEC<br>
+              [OK] SD_MMC STORAGE VOLUME
+            </div>
+            <div style="width:260px;height:8px;background:var(--dark-grey);border-radius:4px;margin-top:24px;overflow:hidden;">
+              <div style="width:100%;height:100%;background:var(--cyan);"></div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: WI-FI AP INSPECTOR MODAL ================= -->
+          <div class="overlay-screen" id="wifiModalOverlay" style="background:rgba(0,0,0,0.82);" onclick="closeWifiModal()">
+            <div class="glass-card" onclick="event.stopPropagation()" style="width:344px;height:348px;background:#08131E;border:2px solid var(--green);border-radius:20px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div style="text-align:center;font-size:15px;font-weight:800;color:var(--green);">📶 INSPETOR DE REDE WI-FI</div>
+              <div id="wifiModalInfo" style="font-family:'JetBrains Mono',monospace;font-size:12px;line-height:20px;color:var(--white);white-space:pre-line;"></div>
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <div class="touch-btn" id="btnWifiLockCh" style="flex:1;height:46px;background:#0A2618;border-color:var(--green);font-size:12px;" onclick="lockWifiChannel()">Fixar Canal</div>
+                <div class="touch-btn" style="flex:1;height:46px;background:#0D2235;border-color:var(--cyan);font-size:12px;" onclick="enableWifiHopModal()">Varredura 1..13</div>
+              </div>
+              <div class="touch-btn" style="width:100%;height:46px;background:#261B06;border-color:var(--amber);font-size:13px;" onclick="closeWifiModal();showToast('Lista Wi-Fi salva em /captures/networks.json');beep(2500,35);">💾 Exportar Redes p/ SD</div>
+              <div class="touch-btn" style="width:100%;height:44px;border-color:var(--white);font-size:13px;" onclick="closeWifiModal()">FECHAR</div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: BLE INSPECTOR & GATT MODAL ================= -->
+          <div class="overlay-screen" id="bleModalOverlay" style="background:rgba(0,0,0,0.82);" onclick="closeBleModal()">
+            <div class="glass-card" onclick="event.stopPropagation()" style="width:344px;height:356px;background:#08131E;border:2px solid var(--cyan);border-radius:20px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div style="text-align:center;font-size:15px;font-weight:800;color:var(--cyan);">ᛒ INSPETOR & GATT BLE</div>
+              <div id="bleModalInfo" style="font-family:'JetBrains Mono',monospace;font-size:12px;line-height:20px;color:var(--white);white-space:pre-line;"></div>
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <div class="touch-btn" id="btnBleFoxToggle" style="flex:1;height:46px;background:#0A2430;border-color:var(--cyan);font-size:12px;" onclick="toggleBleModalFoxhunt()">Travar Foxhunt</div>
+                <div class="touch-btn" style="flex:1;height:46px;background:#220D30;border-color:var(--purple);font-size:12px;" onclick="runBleModalGatt()">Auditar GATT</div>
+              </div>
+              <div class="touch-btn" style="width:100%;height:46px;background:#092617;border-color:var(--green);font-size:13px;" onclick="closeBleModal();showToast('Inventário salvo em /reports/ble_inventory.md');beep(2450,35);">💾 Salvar Relatório BLE</div>
+              <div class="touch-btn" style="width:100%;height:44px;border-color:var(--white);font-size:13px;" onclick="closeBleModal()">FECHAR</div>
+            </div>
+          </div>
+
+          <!-- ================= OVERLAY: IR FAST GRID BRAND PICKER ================= -->
+          <div class="overlay-screen" id="irPickerOverlay" style="background:rgba(0,0,0,0.85);" onclick="closeIrBrandPicker()">
+            <div class="glass-card" onclick="event.stopPropagation()" style="width:352px;height:412px;background:#07111C;border:2px solid var(--cyan);border-radius:20px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;">
+              <div id="irPickerHdr" style="font-size:13.5px;font-weight:800;color:var(--cyan);">☰ MARCAS: TV (12 modelos)</div>
+              <div style="display:flex;justify-content:space-between;gap:4px;">
+                <div class="touch-btn ir-flt-btn" onclick="filterIrBrands(0)" style="flex:1;height:34px;font-size:11px;background:#0D273A;border:2px solid var(--cyan);">TODAS</div>
+                <div class="touch-btn ir-flt-btn" onclick="filterIrBrands(1)" style="flex:1;height:34px;font-size:11px;">A-D</div>
+                <div class="touch-btn ir-flt-btn" onclick="filterIrBrands(2)" style="flex:1;height:34px;font-size:11px;">E-L</div>
+                <div class="touch-btn ir-flt-btn" onclick="filterIrBrands(3)" style="flex:1;height:34px;font-size:11px;">M-R</div>
+                <div class="touch-btn ir-flt-btn" onclick="filterIrBrands(4)" style="flex:1;height:34px;font-size:11px;">S-Z</div>
+              </div>
+              <div id="irPickerGrid" style="width:330px;height:276px;background:#040A12;border:1px solid var(--card-border);border-radius:12px;padding:8px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;"></div>
+              <div class="touch-btn" style="width:100%;height:42px;border-color:var(--white);font-size:13px;" onclick="closeIrBrandPicker()">FECHAR SELETOR</div>
+            </div>
+          </div>
+
+          <!-- Toast Notification -->
+          <div class="toast-pill" id="toastPill"></div>
+
+        </div>
+      </div>
+    </div>
+    <div class="watch-strap-bottom"></div>
+  </div>
+
+  <!-- ==================== HARDWARE & UI SIMULATOR DOCK ==================== -->
+  <div class="sim-panel">
+    <h2>
+      <span>🎛 BANCADA DE TESTE & NAVEGAÇÃO</span>
+      <span style="font-size:11px;color:var(--green);">FIRMWARE COMPILADO ✔</span>
+    </h2>
+
+    <div class="sim-section">
+      <h3>NAVEGAÇÃO RÁPIDA PELAS 10 TELAS (OU CLIQUE NA BARRA SUPERIOR DO RELÓGIO)</h3>
+      <div class="tile-nav-grid" id="simTileButtons"></div>
+    </div>
+
+    <div class="sim-section">
+      <h3>ESTÁGIOS DE EVOLUÇÃO DO PET (FACEHANDLER HOLOGRÁFICO)</h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+        <button class="sim-btn" style="text-align:center;" onclick="setPetStage(0)">0. Ovo</button>
+        <button class="sim-btn" style="text-align:center;" onclick="setPetStage(1)">1. Filhote</button>
+        <button class="sim-btn active" id="stgBtn2" style="text-align:center;" onclick="setPetStage(2)">2. Cyber</button>
+        <button class="sim-btn" style="text-align:center;" onclick="setPetStage(3)">3. Lenda</button>
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <h3>GESTO DE PULSO (QMI8658 RAISE-TO-WAKE) & ECONOMIA EXTREMA</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+        <button class="sim-btn" id="btnSimWristRaise" style="border-color:var(--green);color:var(--green);" onclick="simWristRaise()">⌚ Levantar Pulso (Ver Horas)</button>
+        <button class="sim-btn" id="btnSimWristLower" style="border-color:var(--amber);color:var(--amber);" onclick="simWristLower()">👇 Abaixar Pulso (Apagar 0mA)</button>
+      </div>
+      <div id="simPowerTelemetry" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--cyan);background:#050B14;border:1px solid #1e293b;border-radius:8px;padding:6px 10px;">
+        ESTADO: TELA ACESA • CPU: 240 MHz • CONSUMO: ~48 mA
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <h3>SIMULAÇÃO DE EVENTOS DE HARDWARE (ESP32-S3)</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="sim-btn" onclick="simShake()">📳 Chacoalhar IMU (QMI8658)</button>
+        <button class="sim-btn" onclick="toggleArmJumper()">🔐 Jumper ARM GPIO17 (BLUE/RED)</button>
+        <button class="sim-btn" onclick="simEapolCapture()">🔑 Injetar Handshake EAPOL</button>
+        <button class="sim-btn" onclick="showBootSplash()">🚀 Ver Boot Splash Cinematográfico</button>
+      </div>
+    </div>
+
+    <div class="sim-section" style="font-size:12px;color:var(--grey);line-height:1.5;">
+      <h3>DICAS DE TESTE NO EMULADOR</h3>
+      • <b>Dynamic Island (topo)</b>: Toque nela para abrir a <b>Central Rápida & Grid de 10 Apps</b>.<br>
+      • <b>Tela 8 (Configurações)</b>: Role verticalmente com a roda do mouse ou arraste! Todos os botões foram dimensionados para clique confortável com o dedo.<br>
+      • <b>Tela 7 (Watchface)</b>: Toque no mostrador para trocar o tema global ou no card inferior para ir direto aos ajustes do relógio.
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const tileNames = [
+    "1. Cyber-Pet Core", "2. Wi-Fi Spectrum",
+    "3. BLE Sonar & Fox", "4. Lab RED & Audit",
+    "5. PCAP & SD Card", "6. Hardware & IMU",
+    "7. Watchface Chrono", "8. Configurações",
+    "9. IR Remote", "10. IR Cloner"
+  ];
+
+  let currentTile = 0;
+  let currentTheme = 0;
+  let soundEnabled = true;
+  let volumePct = 75;
+  let armJumper = false;
+  let portalActive = false;
+  let deauthActive = false;
+  let snifferActive = true;
+  let petXp = 45, petLevel = 3, petStage = 2, petHunger = 78, petHappy = 88, eapolCount = 2;
+  let careCount = 0, careLockUntil = 0, feedCount = 0, feedLockUntil = 0;
+  let breathPhase = 0, gazeTargetX = 0, gazeTargetY = 0, gazeCurX = 0, gazeCurY = 0, browTilt = 0;
+  let wifiHopEnabled = true, wifiFixedCh = 6, selectedApIdx = 0;
+  let foxhuntTargetIdx = -1, selectedBleIdx = 0;
+  let irCatIdx = 0, irBrandIdx = 0, irFilterMode = 0;
+  let wristWakeEnabled = true, wristRaised = true, screenIsOff = false, wokenByWrist = false;
+  let lastUserTouchMs = Date.now(), ecoCpuActive = false;
+  let clockOffsetMin = 0, clockDayOffset = 0, clockMonOffset = 0;
+  let audioCtx = null;
+
+  function notifyUserTouch() {
+    lastUserTouchMs = Date.now();
+    wokenByWrist = false;
+    if (ecoCpuActive) {
+      ecoCpuActive = false;
+      updatePowerTelemetryUI();
+    }
+  }
+
+  function beep(freq = 2200, durMs = 30) {
+    if (!soundEnabled) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = (volumePct / 100) * 0.08;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + durMs / 1000);
+    } catch (e) {}
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toastPill');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 2300);
+  }
+
+  function setTile(idx) {
+    currentTile = Math.max(0, Math.min(9, idx));
+    document.getElementById('tilesTrack').style.transform = `translateX(${-currentTile * 368}px)`;
+    document.querySelectorAll('.page-dot').forEach((d, i) => d.classList.toggle('active', i === currentTile));
+    document.querySelectorAll('.sim-tile-btn').forEach((b, i) => b.classList.toggle('active', i === currentTile));
+    renderQuickDockGrid();
+  }
+
+  // Build Dots, Quick Dock & Sim Buttons
+  function initUI() {
+    const dotsRow = document.getElementById('dotsRow');
+    const simGrid = document.getElementById('simTileButtons');
+    for (let i = 0; i < 10; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'page-dot' + (i === 0 ? ' active' : '');
+      dotsRow.appendChild(dot);
+
+      const sb = document.createElement('button');
+      sb.className = 'sim-btn sim-tile-btn' + (i === 0 ? ' active' : '');
+      sb.textContent = tileNames[i];
+      sb.onclick = () => { setTile(i); beep(2100, 20); };
+      simGrid.appendChild(sb);
+    }
+
+    // Build 13-ch spectrum bars
+    const specBox = document.getElementById('specBarsBox');
+    const chHeights = [65, 20, 45, 15, 25, 90, 30, 15, 40, 20, 80, 15, 30];
+    chHeights.forEach(h => {
+      const b = document.createElement('div');
+      b.style.cssText = `flex:1;height:${h}%;background:var(--cyan);border-radius:2px;`;
+      specBox.appendChild(b);
+    });
+
+    renderQuickDockGrid();
+    updateClockUI();
+    updatePetUI();
+    document.getElementById('amoledScreen').addEventListener('pointerdown', () => {
+      if (!screenIsOff) notifyUserTouch();
+    });
+    setInterval(updateClockUI, 1000);
+    setInterval(updatePetCooldowns, 500);
+    setInterval(naturalBlink, 3200);
+    setInterval(continuousPetMotion, 120);
+    setInterval(autonomousMicroExpression, 4600);
+  }
+
+  function renderQuickDockGrid() {
+    const g = document.getElementById('quickDockGrid');
+    g.innerHTML = '';
+    const shortNames = [
+      "⌂ Cyber-Pet", "📶 Wi-Fi Radar", "ᛒ BLE Sonar", "⚠ Lab RED",
+      "💾 PCAP & SD", "⚡ Hardware IMU", "🕒 Relógio", "⚙ Ajustes",
+      "▶ IR Remote", "📋 IR Cloner"
+    ];
+    shortNames.forEach((nm, idx) => {
+      const b = document.createElement('div');
+      const act = idx === currentTile;
+      b.className = 'touch-btn';
+      b.style.cssText = `width:160px;height:52px;border-radius:14px;font-size:13.5px;background:${act ? '#162A4A' : 'var(--dark-grey)'};border:${act ? '2px solid var(--accent)' : '1px solid var(--card-border)'};color:${act ? 'var(--accent)' : 'var(--white)'};`;
+      b.textContent = nm;
+      b.onclick = () => { toggleQuickDock(); setTile(idx); beep(2100, 20); };
+      g.appendChild(b);
+    });
+  }
+
+  function toggleQuickDock() {
+    const el = document.getElementById('quickDockOverlay');
+    const open = el.style.display !== 'flex';
+    if (open) renderQuickDockGrid();
+    el.style.display = open ? 'flex' : 'none';
+    beep(2300, 20);
+  }
+
+  function showPowerMenu(en) {
+    document.getElementById('powerMenuOverlay').style.display = en ? 'flex' : 'none';
+    if (en) beep(1900, 30);
+  }
+
+  function showAod(en) {
+    document.getElementById('aodOverlay').style.display = en ? 'flex' : 'none';
+    beep(en ? 1500 : 2200, 25);
+  }
+
+  function showTorch(en) {
+    document.getElementById('torchOverlay').style.display = en ? 'flex' : 'none';
+    beep(2400, 25);
+  }
+
+  function showBootSplash() {
+    const b = document.getElementById('bootOverlay');
+    b.style.display = 'flex';
+    beep(1760, 35);
+    setTimeout(() => beep(2200, 45), 110);
+    setTimeout(() => beep(2793, 70), 230);
+    setTimeout(() => { b.style.display = 'none'; }, 1600);
+  }
+
+  function simBootBtn() {
+    if (screenIsOff) {
+      touchWakeFromOff();
+    } else {
+      turnAmoledOff('Botão BOOT → Tela AMOLED desligada (0mA)');
+    }
+  }
+
+  function updatePowerTelemetryUI() {
+    const el = document.getElementById('simPowerTelemetry');
+    if (!el) return;
+    if (screenIsOff) {
+      el.textContent = 'ESTADO: TELA APAGADA (0mA) • CPU: 80 MHz ECO • CONSUMO: ~6.8 mA';
+      el.style.color = 'var(--green)';
+    } else if (ecoCpuActive) {
+      el.textContent = 'ESTADO: RELÓGIO ECO • CPU: 80 MHz ECO • BLE PAUSADO • ~19 mA';
+      el.style.color = 'var(--amber)';
+    } else {
+      el.textContent = `ESTADO: ATIVO • CPU: ${cpuMhz} MHz • RADIOS ON • ~48 mA`;
+      el.style.color = 'var(--cyan)';
+    }
+  }
+
+  function turnAmoledOff(reasonMsg) {
+    screenIsOff = true;
+    ecoCpuActive = true;
+    document.getElementById('screenOffOverlay').style.display = 'flex';
+    document.getElementById('aodOverlay').style.display = 'none';
+    updatePowerTelemetryUI();
+    if (reasonMsg) showToast(reasonMsg);
+  }
+
+  function touchWakeFromOff() {
+    screenIsOff = false;
+    wristRaised = true;
+    notifyUserTouch();
+    document.getElementById('screenOffOverlay').style.display = 'none';
+    document.getElementById('aodOverlay').style.display = 'none';
+    updateClockUI();
+    beep(2200, 20);
+  }
+
+  function simWristRaise() {
+    if (!wristWakeEnabled) {
+      showToast('Gesto de pulso está desativado nas Configurações!');
+      return;
+    }
+    wristRaised = true;
+    screenIsOff = false;
+    wokenByWrist = true;
+    ecoCpuActive = true; // Mantem 80 MHz Eco durante a olhada de hora!
+    lastUserTouchMs = Date.now();
+    document.getElementById('screenOffOverlay').style.display = 'none';
+    document.getElementById('aodOverlay').style.display = 'none';
+    setTile(6); // Mostra imediatamente Horas, Data e Bateria (Tile 6 - Watchface)!
+    updateClockUI();
+    beep(2400, 20);
+    showToast('⌚ Pulso levantado → Mostrando Horas & Data (80MHz Eco)');
+  }
+
+  function simWristLower() {
+    if (!wristWakeEnabled) {
+      showToast('Gesto de pulso está desativado nas Configurações!');
+      return;
+    }
+    wristRaised = false;
+    beep(1500, 20);
+    turnAmoledOff('👇 Pulso abaixado → Tela AMOLED apagada (0mA + 80MHz Eco)');
+  }
+
+  // Themes: 0=Cyber, 1=Matrix, 2=Solar Ultra, 3=Stealth
+  function applyTheme(th) {
+    currentTheme = th % 4;
+    const accents = ['#00F5FF', '#00FF88', '#FFB800', '#F8FAFC'];
+    const glows = ['rgba(0,245,255,0.35)', 'rgba(0,255,136,0.35)', 'rgba(255,184,0,0.35)', 'rgba(248,250,252,0.3)'];
+    const names = ['CYBER NEON', 'MATRIX', 'SOLAR ULTRA', 'STEALTH'];
+    document.documentElement.style.setProperty('--accent', accents[currentTheme]);
+    document.documentElement.style.setProperty('--accent-glow', glows[currentTheme]);
+    document.getElementById('wfThemeBadge').textContent = 'CHRONO :: ' + names[currentTheme];
+    beep(2000 + currentTheme * 250, 30);
+    showToast('Tema alterado para ' + names[currentTheme]);
+  }
+
+  function cycleTheme(e) {
+    if (e) e.stopPropagation();
+    applyTheme((currentTheme + 1) % 4);
+  }
+
+  // Pet & FaceHandler Continuous Organic Motion + Cooldown/Satiety Locks
+  function xpForNextLevel(lvl) {
+    return 100 + (lvl - 1) * 60; // Nivel 1=100, Nivel 2=160, Nivel 3=220, Nivel 4=280...
+  }
+
+  function continuousPetMotion() {
+    breathPhase += 0.24;
+    const floatY = Math.sin(breathPhase) * 3.2;
+    const floatX = Math.cos(breathPhase * 0.65) * 2.0;
+
+    gazeCurX += (gazeTargetX - gazeCurX) * 0.35;
+    gazeCurY += (gazeTargetY - gazeCurY) * 0.35;
+
+    const el = document.getElementById('eyeL');
+    const er = document.getElementById('eyeR');
+    const bl = document.getElementById('browL');
+    const br = document.getElementById('browR');
+    const mouth = document.getElementById('cyberMouth');
+
+    if (el && er) {
+      el.style.transform = `translate(${floatX.toFixed(1)}px, ${floatY.toFixed(1)}px)`;
+      er.style.transform = `translate(${(-floatX).toFixed(1)}px, ${floatY.toFixed(1)}px)`;
+    }
+    if (bl && br) {
+      bl.style.transform = `translate(${(floatX * 0.7).toFixed(1)}px, ${(floatY * 0.8 + browTilt).toFixed(1)}px) rotate(${browTilt * 2.5}deg)`;
+      br.style.transform = `translate(${(-floatX * 0.7).toFixed(1)}px, ${(floatY * 0.8 - browTilt).toFixed(1)}px) rotate(${-browTilt * 2.5}deg)`;
+    }
+    if (mouth) {
+      mouth.style.transform = `translate(calc(-50% + ${(floatX * 0.5).toFixed(1)}px), ${(-floatY * 0.6).toFixed(1)}px)`;
+    }
+    const pl = document.getElementById('pupilL');
+    const pr = document.getElementById('pupilR');
+    if (pl && pr) {
+      pl.style.transform = `translate(${gazeCurX.toFixed(1)}px, ${gazeCurY.toFixed(1)}px)`;
+      pr.style.transform = `translate(${gazeCurX.toFixed(1)}px, ${gazeCurY.toFixed(1)}px)`;
+    }
+    // Alternating antenna glow pulse
+    const tipL = document.getElementById('antTipL');
+    const tipR = document.getElementById('antTipR');
+    if (tipL && tipR) {
+      const pulse = Math.sin(breathPhase * 1.6) > 0;
+      tipL.style.transform = pulse ? 'scale(1.22)' : 'scale(0.88)';
+      tipR.style.transform = pulse ? 'scale(0.88)' : 'scale(1.22)';
+    }
+  }
+
+  function naturalBlink() {
+    const el = document.getElementById('eyeL');
+    const er = document.getElementById('eyeR');
+    el.style.height = '6px'; el.style.top = '58px';
+    er.style.height = '6px'; er.style.top = '58px';
+    setTimeout(() => {
+      el.style.height = '58px'; el.style.top = '32px';
+      er.style.height = '58px'; er.style.top = '32px';
+    }, 125);
+    // 2D Saccade (X and Y) + eyebrow curiosity tilt
+    gazeTargetX = (Math.floor(Math.random() * 5) - 2) * 4.5;
+    gazeTargetY = (Math.floor(Math.random() * 3) - 1) * 4.0;
+    browTilt = (Math.floor(Math.random() * 3) - 1) * 2.5;
+  }
+
+  function autonomousMicroExpression() {
+    const roll = Math.floor(Math.random() * 4);
+    const el = document.getElementById('eyeL');
+    const er = document.getElementById('eyeR');
+    const mouth = document.getElementById('cyberMouth');
+    const pl = document.getElementById('pupilL');
+    const pr = document.getElementById('pupilR');
+    if (roll === 0 && er) {
+      // Autonomous playful wink
+      er.style.height = '8px'; er.style.top = '56px';
+      setTimeout(() => { er.style.height = '58px'; er.style.top = '32px'; }, 240);
+    } else if (roll === 1 && mouth) {
+      // Curious mouth twitch
+      const prev = mouth.textContent;
+      mouth.textContent = '◈‿◈';
+      setTimeout(() => { mouth.textContent = prev; }, 650);
+    } else if (roll === 2 && pl && pr) {
+      // Pupil dilation pulse
+      pl.style.width = '30px'; pl.style.height = '34px';
+      pr.style.width = '30px'; pr.style.height = '34px';
+      setTimeout(() => {
+        pl.style.width = '26px'; pl.style.height = '30px';
+        pr.style.width = '26px'; pr.style.height = '30px';
+      }, 450);
+    } else {
+      // Quick double look left-right
+      gazeTargetX = -9;
+      setTimeout(() => { gazeTargetX = 9; }, 220);
+      setTimeout(() => { gazeTargetX = 0; }, 460);
+    }
+  }
+
+  function updatePetCooldowns() {
+    const now = Date.now();
+    const careBtn = document.getElementById('btnPetCare');
+    const feedBtn = document.getElementById('btnPetFeed');
+    if (careBtn) {
+      if (now < careLockUntil) {
+        const sec = Math.ceil((careLockUntil - now) / 1000);
+        careBtn.textContent = `Recarga ${sec}s`;
+        careBtn.style.opacity = '0.6';
+      } else {
+        if (careLockUntil !== 0) { careLockUntil = 0; careCount = 0; }
+        careBtn.textContent = 'Carinho';
+        careBtn.style.opacity = '1';
+      }
+    }
+    if (feedBtn) {
+      if (petHunger >= 95) {
+        feedBtn.textContent = 'Cheio!';
+        feedBtn.style.opacity = '0.6';
+      } else if (now < feedLockUntil) {
+        const sec = Math.ceil((feedLockUntil - now) / 1000);
+        feedBtn.textContent = `Espera ${sec}s`;
+        feedBtn.style.opacity = '0.6';
+      } else {
+        if (feedLockUntil !== 0) { feedLockUntil = 0; feedCount = 0; }
+        feedBtn.textContent = 'Alimentar';
+        feedBtn.style.opacity = '1';
+      }
+    }
+  }
+
+  function bounceVisor() {
+    const visor = document.getElementById('faceVisor');
+    visor.style.transform = 'translateY(-8px) scale(1.015)';
+    setTimeout(() => { visor.style.transform = 'translateY(0) scale(1)'; }, 180);
+  }
+
+  function petClicked() {
+    petAction('care');
+  }
+
+  function petAction(type) {
+    const now = Date.now();
+    if (type === 'care') {
+      if (now < careLockUntil) {
+        const sec = Math.ceil((careLockUntil - now) / 1000);
+        document.getElementById('cyberMouth').textContent = '( - _ - )';
+        document.getElementById('reactionTag').textContent = `⏳ ${sec}s`;
+        showToast(`Carinho bloqueado! Recarregando (${sec}s)...`);
+        beep(1200, 25);
+        return;
+      }
+      careCount++;
+      if (careCount >= 3) {
+        careLockUntil = now + 30000; // 30s lock after 3 cares
+      }
+      petHappy = Math.min(100, petHappy + 6);
+      document.getElementById('cyberMouth').textContent = '\\___/';
+      document.getElementById('reactionTag').textContent = '♥ +2 XP';
+      addPetXp(2);
+      bounceVisor();
+      showToast('Carinho recebido! (+6% Humor, +2 XP)');
+      beep(2600, 30);
+    } else if (type === 'feed') {
+      if (petHunger >= 95) {
+        document.getElementById('cyberMouth').textContent = '═══';
+        document.getElementById('reactionTag').textContent = 'CHEIO!';
+        showToast(`Lele já está cheio (${petHunger}%)! Sem XP extra.`);
+        beep(1150, 30);
+        updatePetCooldowns();
+        return;
+      }
+      if (now < feedLockUntil) {
+        const sec = Math.ceil((feedLockUntil - now) / 1000);
+        document.getElementById('cyberMouth').textContent = '( ~ _ ~ )';
+        document.getElementById('reactionTag').textContent = `⏳ ${sec}s`;
+        showToast(`Digestão em andamento! Aguarde ${sec}s.`);
+        beep(1150, 30);
+        return;
+      }
+      feedCount++;
+      if (feedCount >= 2) {
+        feedLockUntil = now + 45000; // 45s lock after 2 feedings
+      }
+      petHunger = Math.min(100, petHunger + 14);
+      petHappy = Math.min(100, petHappy + 3);
+      document.getElementById('cyberMouth').textContent = '[ ◈ ]';
+      document.getElementById('reactionTag').textContent = '⚡ +4 XP';
+      addPetXp(4);
+      bounceVisor();
+      showToast('Pet alimentado (+14% Energia, +4 XP)!');
+      beep(2200, 35);
+    } else {
+      const mouths = ['═══', '\\___/', '[ ◈ ]', '◈═══◈', '( ○ )', '⌐■-■'];
+      const tags = ['SCAN', '^_^', '⚡', 'RF::RX', '⌐■-■', 'AI::OK'];
+      const idx = Math.floor(Math.random() * mouths.length);
+      document.getElementById('cyberMouth').textContent = mouths[idx];
+      document.getElementById('reactionTag').textContent = tags[idx];
+      gazeTargetX = (Math.random() - 0.5) * 14;
+      gazeTargetY = (Math.random() - 0.5) * 8;
+      bounceVisor();
+      beep(1950, 25);
+    }
+    updatePetUI();
+    updatePetCooldowns();
+  }
+
+  function addPetXp(amount) {
+    petXp += amount;
+    const needed = xpForNextLevel(petLevel);
+    if (petXp >= needed) {
+      petXp -= needed;
+      petLevel++;
+      const b = document.getElementById('levelBanner');
+      b.textContent = `★ LEVEL UP! NV.${petLevel} ★`;
+      b.style.display = 'block';
+      setTimeout(() => { b.style.display = 'none'; }, 2400);
+      if (petLevel >= 4 && petStage < 3) setPetStage(3);
+    }
+    updatePetUI();
+  }
+
+  function setPetStage(stg) {
+    petStage = stg;
+    const names = ['Ovo', 'Filhote', 'Cyber', 'Lenda'];
+    const tags = ['AI::EGG', 'AI::PUP', 'AI::CYBER', 'AI::LEGEND'];
+    document.getElementById('petStageBadge').textContent = names[stg];
+    document.getElementById('hudStageTag').textContent = tags[stg];
+    document.getElementById('eggShell').style.display = (stg === 0) ? 'flex' : 'none';
+    const showAnt = stg >= 2;
+    ['antL','antTipL','antR','antTipR'].forEach(id => {
+      document.getElementById(id).style.display = showAnt ? 'block' : 'none';
+    });
+    document.getElementById('reticleRing').style.display = (stg >= 3) ? 'block' : 'none';
+    showToast('Evolução do Pet: ' + names[stg]);
+    beep(2500, 35);
+  }
+
+  function updatePetUI() {
+    const needed = xpForNextLevel(petLevel);
+    const pct = Math.min(100, Math.round((petXp * 100) / needed));
+    document.getElementById('petLvlBadge').textContent = 'LVL ' + petLevel;
+    document.getElementById('petXpText').textContent = `XP: ${petXp} / ${needed}`;
+    document.getElementById('petXpBar').style.width = pct + '%';
+    document.getElementById('petHungerText').textContent = `Energia: ${petHunger}%`;
+    document.getElementById('petHungerBar').style.width = petHunger + '%';
+    document.getElementById('petHappyText').textContent = `Humor: ${petHappy}%`;
+    document.getElementById('petHappyBar').style.width = petHappy + '%';
+    document.getElementById('petEapolVal').textContent = eapolCount;
+  }
+
+  // Clock & RTC Settings
+  function updateClockUI() {
+    const now = new Date(Date.now() + clockOffsetMin * 60000);
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const shortTime = `${hh}:${mm}`;
+    document.getElementById('topClock').textContent = shortTime;
+    document.getElementById('wfTime').textContent = shortTime;
+    document.getElementById('aodTime').textContent = shortTime;
+
+    // Smart Battery Management: when on Watchface (Tile 6) or woken by wrist without touch for >= 2s, drop to 80 MHz Eco!
+    const idleSec = (Date.now() - lastUserTouchMs) / 1000;
+    if (!screenIsOff && (currentTile === 6 || wokenByWrist) && idleSec >= 2) {
+      ecoCpuActive = true;
+    }
+    // Auto turn off screen after 6s if woken by wrist or 8s if sitting idle on Watchface (Tile 6)!
+    if (!screenIsOff && wokenByWrist && idleSec >= 6) {
+      turnAmoledOff('Olhada rápida concluída (6s) → Tela apagada (0mA)');
+    } else if (!screenIsOff && currentTile === 6 && idleSec >= 8) {
+      turnAmoledOff('Relógio ocioso (8s) → Tela apagada p/ poupar bateria');
+    }
+
+    const effMhz = (screenIsOff || ecoCpuActive) ? 80 : cpuMhz;
+    document.getElementById('wfSecPill').textContent = `:${ss} • ${effMhz} MHz${(screenIsOff || ecoCpuActive) ? ' ECO' : ''}`;
+    updatePowerTelemetryUI();
+
+    const days = ['DOM','SEG','TER','QUA','QUI','SEX','SAB'];
+    const mons = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+    const dNum = ((now.getDate() - 1 + clockDayOffset) % 31) + 1;
+    const mIdx = (now.getMonth() + clockMonOffset) % 12;
+    const dateStr = `${days[now.getDay()]} ${String(dNum).padStart(2,'0')} ${mons[mIdx]} 2026`;
+    document.getElementById('wfDate').textContent = dateStr;
+    document.getElementById('aodDate').textContent = dateStr;
+    document.getElementById('cfgRtcPreview').textContent = `${shortTime}  •  ${dateStr}`;
+
+    const circ = 741;
+    const offset = circ - (now.getSeconds() / 60) * circ;
+    document.getElementById('wfSecArc').setAttribute('stroke-dashoffset', offset);
+  }
+
+  function adjClock(dh, dm, dday, dmon) {
+    clockOffsetMin += dh * 60 + dm;
+    clockDayOffset += dday;
+    clockMonOffset += dmon;
+    updateClockUI();
+    beep(2100, 20);
+  }
+
+  // Settings Controls
+  function setBrightness(val) {
+    val = Math.max(15, Math.min(100, parseInt(val)));
+    document.getElementById('cfgBriSlider').value = val;
+    document.getElementById('cfgBriLbl').textContent = val + '%';
+    document.getElementById('amoledScreen').style.filter = `brightness(${0.25 + (val / 100) * 0.75})`;
+  }
+  function adjustBrightness(delta) {
+    const cur = parseInt(document.getElementById('cfgBriSlider').value);
+    setBrightness(cur + delta);
+    beep(2000, 20);
+  }
+  function setTmo(sec, btn) {
+    document.getElementById('cfgTmoLbl').textContent = sec + ' s';
+    document.querySelectorAll('.tmo-pill').forEach(b => {
+      b.style.borderColor = 'var(--card-border)';
+      b.style.background = 'var(--dark-grey)';
+    });
+    btn.style.borderColor = 'var(--amber)';
+    btn.style.background = '#281B00';
+    beep(2100, 25);
+    showToast(`Timeout de tela salvo: ${sec}s`);
+  }
+  function adjVolume(delta) {
+    volumePct = Math.max(0, Math.min(100, volumePct + delta));
+    document.getElementById('cfgVolLbl').textContent = volumePct + '%';
+    document.getElementById('cfgVolBar').style.width = volumePct + '%';
+    beep(2200, 25);
+  }
+
+  let cpuMhz = 240;
+  function setCpuMode(mode) {
+    const mhzList = [80, 160, 240];
+    const labels = ['CPU: 80 MHz (ECO BATTERY)', 'CPU: 160 MHz (BALANCED)', 'CPU: 240 MHz (TURBO MAX)'];
+    cpuMhz = mhzList[mode];
+    document.getElementById('hwCpuBtn').textContent = labels[mode];
+    document.querySelectorAll('.cpu-pill').forEach((b, i) => {
+      b.style.borderColor = (i === mode) ? 'var(--cyan)' : 'var(--card-border)';
+      b.style.background = (i === mode) ? '#0A2636' : 'var(--dark-grey)';
+    });
+    beep(1800 + mode * 300, 25);
+    showToast(labels[mode]);
+  }
+  function cycleCpuMode() {
+    const next = cpuMhz === 240 ? 0 : (cpuMhz === 80 ? 1 : 2);
+    setCpuMode(next);
+  }
+
+  // Wi-Fi AP Inspector, BLE GATT Inspector, RED & IR Fast Grid Brand Picker
+  const wifiApList = [
+    { ssid: 'CORP-5G-EXT',     bssid: 'A4:2B:B0:C1:88:12', rssi: -48, ch: 1,  enc: 'WPA2/WPA3', pkts: 512, eapol: 'CAPTURADO!' },
+    { ssid: 'CAFE_VISITANTE',  bssid: '58:D9:D5:10:4E:90', rssi: -54, ch: 6,  enc: 'OPEN',      pkts: 340, eapol: 'N/A (Open)' },
+    { ssid: 'LAB_SENTINEL_AP', bssid: '24:6F:28:9A:BC:01', rssi: -61, ch: 11, enc: 'WPA2-PSK',  pkts: 398, eapol: 'CAPTURADO!' },
+    { ssid: 'IOT_MESH_NODE',   bssid: 'DC:4F:22:71:09:EE', rssi: -72, ch: 3,  enc: 'WPA2-PSK',  pkts: 178, eapol: 'Aguardando' }
+  ];
+
+  function updateWifiBadgeUI() {
+    const sb = document.getElementById('wifiScanBadge');
+    if (!snifferActive) {
+      sb.textContent = 'PARADO';
+      sb.style.color = 'var(--red)';
+    } else if (wifiHopEnabled) {
+      sb.textContent = 'HOP 1..13';
+      sb.style.color = 'var(--green)';
+    } else {
+      sb.textContent = `FIXO CH ${wifiFixedCh}`;
+      sb.style.color = 'var(--amber)';
+    }
+  }
+
+  function toggleWifiSniffer() {
+    snifferActive = !snifferActive;
+    document.getElementById('btnSniffToggle').textContent = snifferActive ? 'Sniffer: ON' : 'Sniffer: OFF';
+    updateWifiBadgeUI();
+    showToast(snifferActive ? 'Sniffer 802.11 ativo' : 'Sniffer parado');
+    beep(1800, 30);
+  }
+
+  function toggleWifiHop() {
+    wifiHopEnabled = !wifiHopEnabled;
+    updateWifiBadgeUI();
+    beep(wifiHopEnabled ? 2350 : 1850, 30);
+    showToast(wifiHopEnabled ? 'Channel Hopping 1..13 ATIVO' : `Canal Wi-Fi TRAVADO no CH ${wifiFixedCh}`);
+  }
+
+  function openWifiModal(idx) {
+    selectedApIdx = idx;
+    const ap = wifiApList[idx];
+    document.getElementById('wifiModalInfo').textContent =
+      `SSID: ${ap.ssid}\n` +
+      `BSSID: ${ap.bssid}\n` +
+      `Sinal: ${ap.rssi} dBm  |  Canal: CH ${ap.ch}\n` +
+      `Segurança: ${ap.enc}  |  Pacotes: ${ap.pkts}\n` +
+      `Hopping: ${wifiHopEnabled ? 'AUTO 1..13' : 'CANAL FIXO'}  |  EAPOL: ${ap.eapol}`;
+    document.getElementById('btnWifiLockCh').textContent = `Fixar Sniffer no CH ${ap.ch}`;
+    document.getElementById('wifiModalOverlay').style.display = 'flex';
+    beep(2150, 25);
+  }
+
+  function closeWifiModal() {
+    document.getElementById('wifiModalOverlay').style.display = 'none';
+  }
+
+  function lockWifiChannel() {
+    const ap = wifiApList[selectedApIdx];
+    wifiHopEnabled = false;
+    wifiFixedCh = ap.ch;
+    snifferActive = true;
+    document.getElementById('btnSniffToggle').textContent = 'Sniffer: ON';
+    updateWifiBadgeUI();
+    closeWifiModal();
+    beep(2450, 35);
+    showToast(`Sniffer fixado no Canal ${ap.ch} (${ap.ssid})`);
+  }
+
+  function enableWifiHopModal() {
+    wifiHopEnabled = true;
+    snifferActive = true;
+    document.getElementById('btnSniffToggle').textContent = 'Sniffer: ON';
+    updateWifiBadgeUI();
+    closeWifiModal();
+    beep(2200, 30);
+    showToast('Channel Hopping 1..13 ativado!');
+  }
+
+  const bleDevList = [
+    { name: 'Flipper Make',    mac: '80:E1:26:0A:4F:11', vendor: 'Flipper Zero',    rssi: -46, uuids: 3, conn: 'Connectable', hid: 'Standard',       pkts: 84, gattChars: 9 },
+    { name: 'AirTag FindMy',   mac: 'DF:91:3C:88:20:7B', vendor: 'Apple Find My',   rssi: -58, uuids: 1, conn: 'Beacon',      hid: 'Standard',       pkts: 142, gattChars: 4 },
+    { name: 'Keychron K2 HID', mac: 'E4:5F:01:9D:32:C4', vendor: 'HID (HOGP)',      rssi: -67, uuids: 4, conn: 'Connectable', hid: 'HID Keyb/Mouse', pkts: 63, gattChars: 12 }
+  ];
+
+  function openBleModal(idx) {
+    selectedBleIdx = idx;
+    const d = bleDevList[idx];
+    document.getElementById('bleModalInfo').textContent =
+      `Nome: ${d.name}\n` +
+      `MAC: ${d.mac}\n` +
+      `Vendor: ${d.vendor}\n` +
+      `RSSI: ${d.rssi} dBm  |  UUIDs16: ${d.uuids}\n` +
+      `Flags: ${d.conn} | ${d.hid} | Pacotes: ${d.pkts}`;
+    const isFox = (foxhuntTargetIdx === idx);
+    document.getElementById('btnBleFoxToggle').textContent = isFox ? 'Parar Foxhunt' : 'Travar Foxhunt';
+    document.getElementById('bleModalOverlay').style.display = 'flex';
+    beep(2150, 25);
+  }
+
+  function closeBleModal() {
+    document.getElementById('bleModalOverlay').style.display = 'none';
+  }
+
+  function toggleBleModalFoxhunt() {
+    const d = bleDevList[selectedBleIdx];
+    if (foxhuntTargetIdx === selectedBleIdx) {
+      selectFoxhunt(-1);
+      showToast('Foxhunt desativado');
+      beep(1400, 30);
+    } else {
+      selectFoxhunt(selectedBleIdx, d.name, d.rssi);
+    }
+    closeBleModal();
+  }
+
+  function runBleModalGatt() {
+    const d = bleDevList[selectedBleIdx];
+    closeBleModal();
+    showToast(`GATT OK: ${d.gattChars} characteristics enumeradas (${d.name})!`);
+    beep(2550, 40);
+  }
+
+  function selectFoxhunt(idx, name, rssi) {
+    foxhuntTargetIdx = idx;
+    for (let i = 0; i < 3; i++) {
+      const r = document.getElementById('bleRow' + i);
+      const d = bleDevList[i];
+      const prefix = (i === idx) ? '» ' : '  ';
+      r.textContent = `${prefix}${d.name.padEnd(16, ' ')} ${d.rssi}dBm`;
+      r.style.color = (i === idx) ? 'var(--amber)' : 'var(--cyan)';
+    }
+    const st = document.getElementById('foxhuntStatus');
+    if (idx < 0) {
+      st.textContent = 'inativo';
+      return;
+    }
+    st.textContent = `${rssi} dBm`;
+    showToast(`Foxhunt travado em ${name} (${rssi} dBm)`);
+    beep(2500, 35);
+  }
+
+  function toggleArmJumper() {
+    armJumper = !armJumper;
+    const badge = document.getElementById('badgeMode');
+    badge.textContent = armJumper ? 'RED' : 'BLUE';
+    badge.classList.toggle('red', armJumper);
+    const title = document.getElementById('armTitleLbl');
+    title.textContent = armJumper ? 'GATE: ARMADO (RED LAB)' : 'GATE: MODO BLUE (Seguro)';
+    title.style.color = armJumper ? 'var(--red)' : 'var(--green)';
+    showToast(armJumper ? 'Jumper GPIO17 ARMADO (Modo RED)' : 'Jumper GPIO17 aberto (Modo BLUE seguro)');
+    beep(armJumper ? 1200 : 2100, 40);
+  }
+
+  function checkArmGate() {
+    showToast(`ARM GPIO17: ${armJumper ? 'ARMADO' : 'SAFE (BLUE)'} | Allowlist: 3 BSSIDs`);
+    beep(2100, 30);
+  }
+
+  function togglePortalLab() {
+    portalActive = !portalActive;
+    const l = document.getElementById('portalStateLbl');
+    l.textContent = portalActive ? 'ATIVO (0 creds)' : 'PARADO (0 creds)';
+    l.style.color = portalActive ? 'var(--green)' : 'var(--cyan)';
+    showToast(portalActive ? 'Portal ativo: SENTINEL-LAB' : 'Portal Cativo desligado');
+    beep(portalActive ? 1500 : 1000, 40);
+  }
+
+  function toggleDeauthLab() {
+    if (!armJumper) {
+      showToast('Recusado: REFUSED_NOT_ARMED (ative o Jumper GPIO17)');
+      beep(900, 50);
+      return;
+    }
+    deauthActive = !deauthActive;
+    document.getElementById('deauthStateLbl').textContent = deauthActive ? 'ATIVO (28s)' : 'PARADO (14 tx)';
+    showToast(deauthActive ? 'Deauth Lab ativo (janela 30s)' : 'Deauth Lab parado');
+    beep(1400, 40);
+  }
+
+  // IMU Horizon
+  function tiltHorizon(e) {
+    const rect = document.getElementById('horizonBox').getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    const bx = Math.round(nx * 26);
+    const by = Math.round(ny * 20);
+    document.getElementById('horizonBubble').style.transform = `translate(calc(-50% + ${bx}px), calc(-52% + ${by}px))`;
+    document.getElementById('imuAnglesLbl').textContent = `PITCH: ${Math.round(ny*45)}°   ROLL: ${Math.round(nx*45)}°   G: 1.0`;
+  }
+  function resetHorizon() {
+    document.getElementById('horizonBubble').style.transform = 'translate(-50%, -52%)';
+    document.getElementById('imuAnglesLbl').textContent = 'PITCH: +0°   ROLL: +0°   G: 1.0';
+  }
+  function simShake() {
+    setTile(0);
+    petAction('feed');
+    showToast('IMU Shake detectado! Lele ganhou +XP!');
+  }
+  function simEapolCapture() {
+    eapolCount++;
+    updatePetUI();
+    document.getElementById('pcapHandshakeBig').textContent = `${eapolCount} HANDSHAKES`;
+    document.getElementById('petSpeech').textContent = `» ${eapolCount} handshake(s) EAPOL capturados!`;
+    showToast(`Novo Handshake EAPOL gravado em /capturas/!`);
+    beep(2600, 45);
+  }
+
+  // IR Universal Remote + Fast Grid Brand Picker Modal
+  const irCatalogByCat = [
+  [
+    {
+      "name": "Samsung",
+      "model": "QLED / BN59 (0xE0E0)"
+    },
+    {
+      "name": "LG",
+      "model": "OLED / webOS (0x20DF)"
+    },
+    {
+      "name": "Sony",
+      "model": "Bravia SIRC 12-bit"
+    },
+    {
+      "name": "Panasonic",
+      "model": "Viera 48-bit (0x4004)"
+    },
+    {
+      "name": "Philips",
+      "model": "Ambilight RC5"
+    },
+    {
+      "name": "AOC",
+      "model": "Roku / Smart TV"
+    },
+    {
+      "name": "Philco",
+      "model": "Fast Smart / Roku TV"
+    },
+    {
+      "name": "Britania",
+      "model": "Smart TV LED NEC"
+    },
+    {
+      "name": "Semp Toshiba",
+      "model": "Smart / Roku TV"
+    },
+    {
+      "name": "Hisense",
+      "model": "ULED / VIDAA TV"
+    },
+    {
+      "name": "Vizio",
+      "model": "SmartCast LED TV"
+    },
+    {
+      "name": "Haier",
+      "model": "Smart LED TV"
+    },
+    {
+      "name": "Hitachi",
+      "model": "Smart TV NEC"
+    },
+    {
+      "name": "JVC",
+      "model": "Smart TV 16-bit"
+    },
+    {
+      "name": "Grundig",
+      "model": "Vision Smart TV"
+    },
+    {
+      "name": "Telefunken",
+      "model": "Smart TV NEC"
+    },
+    {
+      "name": "Daewoo",
+      "model": "LED TV NEC"
+    },
+    {
+      "name": "Akai",
+      "model": "Smart TV NEC"
+    },
+    {
+      "name": "Apple TV",
+      "model": "Apple Remote (NEC)"
+    },
+    {
+      "name": "Fire TV / Stick",
+      "model": "Amazon IR Profile"
+    },
+    {
+      "name": "Android",
+      "model": "TV MXQ"
+    },
+    {
+      "name": "CCE",
+      "model": "RC512 Remote"
+    },
+    {
+      "name": "Dynex",
+      "model": "DX-RC01A-12"
+    },
+    {
+      "name": "Dynex",
+      "model": "EN21669D"
+    },
+    {
+      "name": "LG",
+      "model": "LG"
+    },
+    {
+      "name": "LG",
+      "model": "24LJ4840"
+    },
+    {
+      "name": "LG",
+      "model": "27GR95QE TV"
+    },
+    {
+      "name": "LG",
+      "model": "32LF650V"
+    },
+    {
+      "name": "LG",
+      "model": "32LN5406"
+    },
+    {
+      "name": "LG",
+      "model": "43NANO779PA"
+    },
+    {
+      "name": "LG",
+      "model": "48LV340H"
+    },
+    {
+      "name": "LG",
+      "model": "4K TV"
+    },
+    {
+      "name": "LG",
+      "model": "55LB870V ZA"
+    },
+    {
+      "name": "LG",
+      "model": "55UN7300AUD"
+    },
+    {
+      "name": "LG",
+      "model": "75UJ6470"
+    },
+    {
+      "name": "LG",
+      "model": "AKB69680401"
+    },
+    {
+      "name": "LG",
+      "model": "AKB72913118"
+    },
+    {
+      "name": "LG",
+      "model": "AKB72914048"
+    },
+    {
+      "name": "LG",
+      "model": "AKB72915206"
+    },
+    {
+      "name": "LG",
+      "model": "AKB73275675"
+    },
+    {
+      "name": "LG",
+      "model": "AKB75095307"
+    },
+    {
+      "name": "LG",
+      "model": "AKB75675311"
+    },
+    {
+      "name": "LG",
+      "model": "AKB75855501"
+    },
+    {
+      "name": "LG",
+      "model": "C1"
+    },
+    {
+      "name": "LG",
+      "model": "C9 magic remote"
+    },
+    {
+      "name": "LG",
+      "model": "Factory Service"
+    },
+    {
+      "name": "LG",
+      "model": "Hotel TV Home2"
+    },
+    {
+      "name": "LG",
+      "model": "Hotel tv"
+    },
+    {
+      "name": "LG",
+      "model": "MKJ39170828 Service"
+    },
+    {
+      "name": "LG",
+      "model": "MR21GC Magic Remote"
+    },
+    {
+      "name": "LG",
+      "model": "OLED65C8PUA"
+    },
+    {
+      "name": "LG",
+      "model": "TV 42LF5800"
+    },
+    {
+      "name": "LG",
+      "model": "TV AKB75375604"
+    },
+    {
+      "name": "Panasonic",
+      "model": "58JX800 Series"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYA 152"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYB000705"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYB000715"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYB000752"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYB000752 Full"
+    },
+    {
+      "name": "Panasonic",
+      "model": "N2QAYB000926"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TC-P50S2"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TC-P50U1"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TH-43HS550K"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TX-40HX800B"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TX-P50C10E"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TX 42AS650E"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TX 43GXW584"
+    },
+    {
+      "name": "Panasonic",
+      "model": "TX L42E5E"
+    },
+    {
+      "name": "Panasonic",
+      "model": "Unknown Full"
+    },
+    {
+      "name": "Philips",
+      "model": "PhilipsTV"
+    },
+    {
+      "name": "Philips",
+      "model": "14PT136B00"
+    },
+    {
+      "name": "Philips",
+      "model": "22IT TV Monitor"
+    },
+    {
+      "name": "Philips",
+      "model": "32PFL4208T"
+    },
+    {
+      "name": "Philips",
+      "model": "32PFL7403S"
+    },
+    {
+      "name": "Philips",
+      "model": "32PFL7962D12"
+    },
+    {
+      "name": "Philips",
+      "model": "40HFL3010T12"
+    },
+    {
+      "name": "Philips",
+      "model": "436M6VBPAB"
+    },
+    {
+      "name": "Philips",
+      "model": "5766 Series"
+    },
+    {
+      "name": "Philips",
+      "model": "TV 14PV172 08"
+    },
+    {
+      "name": "Philips",
+      "model": "TV 48OLED806"
+    },
+    {
+      "name": "Philips",
+      "model": "TV 7000LED 42PFL7695H"
+    },
+    {
+      "name": "Philips",
+      "model": "TV 7956 Series"
+    },
+    {
+      "name": "Philips",
+      "model": "TV Universal"
+    },
+    {
+      "name": "Philips",
+      "model": "XXPFL9955H"
+    },
+    {
+      "name": "Philips",
+      "model": "generic"
+    },
+    {
+      "name": "Philips",
+      "model": "sf256"
+    },
+    {
+      "name": "RCA",
+      "model": "24 Roku"
+    },
+    {
+      "name": "RCA",
+      "model": "CRK50A"
+    },
+    {
+      "name": "RCA",
+      "model": "P46731AT TV"
+    },
+    {
+      "name": "RCA",
+      "model": "RCR314WR  RCA313BR"
+    },
+    {
+      "name": "RCA",
+      "model": "RLDED3258A-B"
+    },
+    {
+      "name": "RCA",
+      "model": "RT2471 AC"
+    },
+    {
+      "name": "RCA",
+      "model": "RokuTV RTR4061-B-CA"
+    },
+    {
+      "name": "RCA",
+      "model": "TV 2"
+    },
+    {
+      "name": "Roku",
+      "model": "Standalone"
+    },
+    {
+      "name": "Samsung",
+      "model": "Samsung"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA59-00443A"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA59-00580A"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA59-00741A"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA59-00786A"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA59"
+    },
+    {
+      "name": "Samsung",
+      "model": "AA81-00243A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01081A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01175N"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01178W"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01180A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01198 R"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01247A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01301A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01303A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01315B"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01315J"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01358C"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01385C"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59-01391A"
+    },
+    {
+      "name": "Samsung",
+      "model": "BN59"
+    },
+    {
+      "name": "Samsung",
+      "model": "Broadband Hospitality"
+    },
+    {
+      "name": "Samsung",
+      "model": "E6"
+    },
+    {
+      "name": "Samsung",
+      "model": "H6300 TV"
+    },
+    {
+      "name": "Samsung",
+      "model": "HQ24ED470AK"
+    },
+    {
+      "name": "Samsung",
+      "model": "LE37S71B"
+    },
+    {
+      "name": "Samsung",
+      "model": "LE40R87BD"
+    },
+    {
+      "name": "Samsung",
+      "model": "LN46C650L1F"
+    },
+    {
+      "name": "Samsung",
+      "model": "LW17E34C"
+    },
+    {
+      "name": "Samsung",
+      "model": "P2770HD"
+    },
+    {
+      "name": "Samsung",
+      "model": "QM55RA"
+    },
+    {
+      "name": "Samsung",
+      "model": "Royal Caribbean"
+    },
+    {
+      "name": "Samsung",
+      "model": "Service Menu"
+    },
+    {
+      "name": "Samsung",
+      "model": "Smart Remote"
+    },
+    {
+      "name": "Samsung",
+      "model": "TV 1"
+    },
+    {
+      "name": "Samsung",
+      "model": "TV 2"
+    },
+    {
+      "name": "Samsung",
+      "model": "TV Full"
+    },
+    {
+      "name": "Samsung",
+      "model": "UE26C4000PW"
+    },
+    {
+      "name": "Samsung",
+      "model": "UE32F4000"
+    },
+    {
+      "name": "Samsung",
+      "model": "UE32F4000AW"
+    },
+    {
+      "name": "Samsung",
+      "model": "UE48JU6490U"
+    },
+    {
+      "name": "Samsung",
+      "model": "UE75TU7125K"
+    },
+    {
+      "name": "Samsung",
+      "model": "UN32EH5000F"
+    },
+    {
+      "name": "Samsung",
+      "model": "UN40C5000QFXZA"
+    },
+    {
+      "name": "Samsung",
+      "model": "UN60JU6500"
+    },
+    {
+      "name": "Samsung",
+      "model": "UN60JU6500 Discrete"
+    },
+    {
+      "name": "Samsung",
+      "model": "Unknown Model"
+    },
+    {
+      "name": "Sharp",
+      "model": "13VT-L100"
+    },
+    {
+      "name": "Sharp",
+      "model": "Aquos 32BG3E"
+    },
+    {
+      "name": "Sharp",
+      "model": "Aquos JP"
+    },
+    {
+      "name": "Sharp",
+      "model": "LC-42LB261U"
+    },
+    {
+      "name": "Sharp",
+      "model": "LC-RC1-16"
+    },
+    {
+      "name": "Sharp",
+      "model": "Roku TV"
+    },
+    {
+      "name": "Sharp",
+      "model": "TV2"
+    },
+    {
+      "name": "Sharp",
+      "model": "g0684cesa NES TV"
+    },
+    {
+      "name": "Sharp",
+      "model": "tv"
+    },
+    {
+      "name": "Sony",
+      "model": "SonyTV"
+    },
+    {
+      "name": "Sony",
+      "model": "Bravia"
+    },
+    {
+      "name": "Sony",
+      "model": "Bravia KD-55XF80xx-49XF80x"
+    },
+    {
+      "name": "Sony",
+      "model": "Bravia KDL-46W905A"
+    },
+    {
+      "name": "Sony",
+      "model": "FW 75BZ40H"
+    },
+    {
+      "name": "Sony",
+      "model": "KD-55X80CK"
+    },
+    {
+      "name": "Sony",
+      "model": "KD"
+    },
+    {
+      "name": "Sony",
+      "model": "KDL-55HX850"
+    },
+    {
+      "name": "Sony",
+      "model": "RM-GD014"
+    },
+    {
+      "name": "Sony",
+      "model": "RM-V310"
+    },
+    {
+      "name": "Sony",
+      "model": "RM-YD017"
+    },
+    {
+      "name": "Sony",
+      "model": "RM-YD018"
+    },
+    {
+      "name": "Sony",
+      "model": "RM-YD092"
+    },
+    {
+      "name": "Sony",
+      "model": "RMEA002"
+    },
+    {
+      "name": "Sony",
+      "model": "RMT TB400U"
+    },
+    {
+      "name": "Sony",
+      "model": "RMT TX100D"
+    },
+    {
+      "name": "Sony",
+      "model": "RMT TX200U"
+    },
+    {
+      "name": "Sony",
+      "model": "RM ED016"
+    },
+    {
+      "name": "Sony",
+      "model": "RM ED045"
+    },
+    {
+      "name": "Sony",
+      "model": "SFRTV5"
+    },
+    {
+      "name": "Sony",
+      "model": "X2182U"
+    },
+    {
+      "name": "Sony",
+      "model": "XBR"
+    },
+    {
+      "name": "Sony",
+      "model": "XBR RM-TD017"
+    },
+    {
+      "name": "Sony",
+      "model": "XBR RMT-TX200U"
+    },
+    {
+      "name": "TCL",
+      "model": "32S327"
+    },
+    {
+      "name": "TCL",
+      "model": "43S446"
+    },
+    {
+      "name": "TCL",
+      "model": "LED49D2930"
+    },
+    {
+      "name": "TCL",
+      "model": "ROKU US"
+    },
+    {
+      "name": "TCL",
+      "model": "Roku TV"
+    },
+    {
+      "name": "TCL",
+      "model": "UnknownModel1"
+    },
+    {
+      "name": "TCL",
+      "model": "UnknownModel2"
+    },
+    {
+      "name": "TCL",
+      "model": "UnknownModel3"
+    },
+    {
+      "name": "Toshiba",
+      "model": "32AV502U"
+    },
+    {
+      "name": "Toshiba",
+      "model": "43LF421U21"
+    },
+    {
+      "name": "Toshiba",
+      "model": "50C350LC"
+    },
+    {
+      "name": "Toshiba",
+      "model": "CT-32F2"
+    },
+    {
+      "name": "Toshiba",
+      "model": "CT-90325"
+    },
+    {
+      "name": "Toshiba",
+      "model": "CT-9922"
+    },
+    {
+      "name": "Toshiba",
+      "model": "Ct-8563"
+    },
+    {
+      "name": "Toshiba",
+      "model": "FireTV"
+    },
+    {
+      "name": "Toshiba",
+      "model": "SE R0305 32CV100U"
+    },
+    {
+      "name": "OneForAll",
+      "model": "OFA 8 Universal Remote"
+    },
+    {
+      "name": "RemotesRepl",
+      "model": "RRS41"
+    },
+    {
+      "name": "Sanyo",
+      "model": "universal"
+    },
+    {
+      "name": "Universal",
+      "model": "UniversalSamsungFF"
+    }
+  ],
+  [
+    {
+      "name": "Samsung",
+      "model": "WindFree / SAMSUNG_AC"
+    },
+    {
+      "name": "LG",
+      "model": "Dual Inverter (LG)"
+    },
+    {
+      "name": "LG Dual 2",
+      "model": "Inverter V / LG2"
+    },
+    {
+      "name": "Daikin",
+      "model": "ARC433 / ARC470 (176b)"
+    },
+    {
+      "name": "Daikin 216b",
+      "model": "ARC477A1 / Emura"
+    },
+    {
+      "name": "Daikin 160b",
+      "model": "ARC478A1 / ARC452A"
+    },
+    {
+      "name": "Daikin 152b",
+      "model": "BRC / ARC (152b)"
+    },
+    {
+      "name": "Daikin 128b",
+      "model": "ARC477A1 (128b)"
+    },
+    {
+      "name": "Daikin 64b",
+      "model": "ARC477A1 (64b)"
+    },
+    {
+      "name": "Gree",
+      "model": "Eco Garden / Elgin / Comfee"
+    },
+    {
+      "name": "Midea",
+      "model": "Springer / MSmart"
+    },
+    {
+      "name": "Midea 24b",
+      "model": "Midea 24-bit"
+    },
+    {
+      "name": "Midea/Coolix",
+      "model": "Komeco / Beko / Comfee"
+    },
+    {
+      "name": "Consul/Whirlpool",
+      "model": "Bem Estar DG11J1"
+    },
+    {
+      "name": "Electrolux",
+      "model": "EcoTurbo / Coolix"
+    },
+    {
+      "name": "Elgin",
+      "model": "Eco Inverter (Gree)"
+    },
+    {
+      "name": "Komeco",
+      "model": "Split Hi-Wall (Coolix)"
+    },
+    {
+      "name": "Agratto",
+      "model": "Eco Split (Midea)"
+    },
+    {
+      "name": "Philco AC",
+      "model": "Eco Inverter (Gree)"
+    },
+    {
+      "name": "Britania AC",
+      "model": "Split Inverter (Midea)"
+    },
+    {
+      "name": "Fujitsu",
+      "model": "Airstage AR-RAH2E"
+    },
+    {
+      "name": "Hitachi",
+      "model": "Air Home RAS (344b)"
+    },
+    {
+      "name": "Hitachi 224b",
+      "model": "R-LT0541-HTA"
+    },
+    {
+      "name": "Hitachi AC1",
+      "model": "R-LT0541-HTA (A/B)"
+    },
+    {
+      "name": "Hitachi AC2",
+      "model": "HITACHI_AC2"
+    },
+    {
+      "name": "Hitachi AC3",
+      "model": "HITACHI_AC3"
+    },
+    {
+      "name": "Hitachi 264b",
+      "model": "HITACHI_AC264"
+    },
+    {
+      "name": "Hitachi 296b",
+      "model": "HITACHI_AC296"
+    },
+    {
+      "name": "Hitachi 424b",
+      "model": "HITACHI_AC424"
+    },
+    {
+      "name": "Mitsubishi",
+      "model": "Electric MSZ"
+    },
+    {
+      "name": "Mitsubishi 112b",
+      "model": "MSZ (112b)"
+    },
+    {
+      "name": "Mitsubishi 136b",
+      "model": "MSZ (136b)"
+    },
+    {
+      "name": "Mitsubishi Heavy 88",
+      "model": "SRK (88b)"
+    },
+    {
+      "name": "Mitsubishi Heavy 152",
+      "model": "SRK (152b)"
+    },
+    {
+      "name": "Panasonic",
+      "model": "Econavi CS / PANASONIC_AC"
+    },
+    {
+      "name": "Panasonic 32b",
+      "model": "CS (32b)"
+    },
+    {
+      "name": "Toshiba",
+      "model": "RAS / Seiya"
+    },
+    {
+      "name": "TCL 112b",
+      "model": "Elite TAC (112b)"
+    },
+    {
+      "name": "TCL 96b",
+      "model": "TAC (96b)"
+    },
+    {
+      "name": "Carrier",
+      "model": "XPower / Springer (84b)"
+    },
+    {
+      "name": "Carrier 40b",
+      "model": "CARRIER_AC40"
+    },
+    {
+      "name": "Carrier 64b",
+      "model": "CARRIER_AC64"
+    },
+    {
+      "name": "Carrier 128b",
+      "model": "CARRIER_AC128"
+    },
+    {
+      "name": "Sanyo",
+      "model": "SAP Inverter"
+    },
+    {
+      "name": "Sanyo 88b",
+      "model": "SANYO_AC88"
+    },
+    {
+      "name": "Sanyo 152b",
+      "model": "SANYO_AC152"
+    },
+    {
+      "name": "Sharp",
+      "model": "Plasmacluster AH-X"
+    },
+    {
+      "name": "Haier",
+      "model": "CleanCool HAIER_AC"
+    },
+    {
+      "name": "Haier 176b",
+      "model": "V9014557"
+    },
+    {
+      "name": "Haier 160b",
+      "model": "HAIER_AC160"
+    },
+    {
+      "name": "Haier YRW02",
+      "model": "YR-W02"
+    },
+    {
+      "name": "Hisense/Kelon",
+      "model": "Smart AC KELON"
+    },
+    {
+      "name": "Hisense 168b",
+      "model": "KELON168"
+    },
+    {
+      "name": "Electra",
+      "model": "ELECTRA_AC"
+    },
+    {
+      "name": "Vestel",
+      "model": "VESTEL_AC"
+    },
+    {
+      "name": "Airton",
+      "model": "RD1A1 / SMVH"
+    },
+    {
+      "name": "York",
+      "model": "Millennium GRYLH2A"
+    },
+    {
+      "name": "Kelvinator",
+      "model": "Kelvinator Split"
+    },
+    {
+      "name": "Teco",
+      "model": "TECO Split"
+    },
+    {
+      "name": "Technibel",
+      "model": "TECHNIBEL_AC"
+    },
+    {
+      "name": "Delonghi",
+      "model": "Pinguino Portable"
+    },
+    {
+      "name": "Truma",
+      "model": "Aventa RV AC"
+    },
+    {
+      "name": "Voltas",
+      "model": "122LZF"
+    },
+    {
+      "name": "Eurom",
+      "model": "Polar EUROM"
+    },
+    {
+      "name": "Bosch 144b",
+      "model": "Climate CL3000i"
+    },
+    {
+      "name": "Bluestar Heavy",
+      "model": "D716LX"
+    },
+    {
+      "name": "Mirage",
+      "model": "Magnum KKG9A-C1"
+    },
+    {
+      "name": "Neoclima",
+      "model": "NEOCLIMA"
+    },
+    {
+      "name": "Amcor",
+      "model": "TAC-444 / 495"
+    },
+    {
+      "name": "Airwell",
+      "model": "RC04 / RC08W"
+    },
+    {
+      "name": "Corona",
+      "model": "CORONA_AC"
+    },
+    {
+      "name": "Goodweather",
+      "model": "GOODWEATHER"
+    },
+    {
+      "name": "Ecoclim",
+      "model": "ECOCLIM"
+    },
+    {
+      "name": "Trotec",
+      "model": "PAC 3200"
+    },
+    {
+      "name": "Trotec 3550",
+      "model": "PAC 3550 Pro"
+    },
+    {
+      "name": "Transcold",
+      "model": "TRANSCOLD"
+    },
+    {
+      "name": "Rhoss",
+      "model": "RHOSS"
+    },
+    {
+      "name": "Argo",
+      "model": "Ulisse Portable"
+    },
+    {
+      "name": "Black&Decker",
+      "model": "Portable"
+    },
+    {
+      "name": "LG",
+      "model": "AC"
+    },
+    {
+      "name": "LG",
+      "model": "COV30332906 AC"
+    },
+    {
+      "name": "LG",
+      "model": "LP1015WNR AC"
+    },
+    {
+      "name": "LG",
+      "model": "LP1417GSR AC"
+    },
+    {
+      "name": "LG",
+      "model": "SX122CL"
+    },
+    {
+      "name": "Lennox",
+      "model": "AC"
+    },
+    {
+      "name": "Midea",
+      "model": "AC MAW05R1WBL"
+    },
+    {
+      "name": "Midea",
+      "model": "MP12SVKBA3RCM"
+    },
+    {
+      "name": "Midea",
+      "model": "WWK08CR81N"
+    },
+    {
+      "name": "Midea",
+      "model": "silent cool 26 pro"
+    },
+    {
+      "name": "Panasonic",
+      "model": "A75C4187"
+    },
+    {
+      "name": "Panasonic",
+      "model": "CWA75C4179"
+    },
+    {
+      "name": "Rinnai",
+      "model": "AC"
+    },
+    {
+      "name": "Sharp",
+      "model": "AH-A9UCD"
+    },
+    {
+      "name": "Sharp",
+      "model": "AH X9VEW AC"
+    },
+    {
+      "name": "Sharp",
+      "model": "CVP10MX"
+    },
+    {
+      "name": "Toshiba",
+      "model": "AC"
+    },
+    {
+      "name": "Toshiba",
+      "model": "RAS13SKV2E"
+    },
+    {
+      "name": "Toshiba",
+      "model": "RG57H4"
+    }
+  ],
+  [
+    {
+      "name": "Samsung",
+      "model": "Soundbar HW-Q / T Series"
+    },
+    {
+      "name": "Samsung Blu-ray",
+      "model": "BD-J / UBD Player"
+    },
+    {
+      "name": "LG",
+      "model": "Soundbar / XBOOM"
+    },
+    {
+      "name": "Sony",
+      "model": "Muteki / HT-S Soundbar"
+    },
+    {
+      "name": "Sony Receiver",
+      "model": "STR-DH / DN Series"
+    },
+    {
+      "name": "Sony Blu-ray",
+      "model": "BDP-S / UBP-X Series"
+    },
+    {
+      "name": "JBL",
+      "model": "Cinema SB170 / SB190"
+    },
+    {
+      "name": "JBL Bar 5.1",
+      "model": "Bar 2.1 / 5.1 Surround"
+    },
+    {
+      "name": "Bose",
+      "model": "Solo 5 / Smart Soundbar"
+    },
+    {
+      "name": "Sonos",
+      "model": "Beam / Arc / Playbar"
+    },
+    {
+      "name": "Yamaha",
+      "model": "RX-V / YAS Soundbar"
+    },
+    {
+      "name": "Pioneer",
+      "model": "VSX AV Receiver"
+    },
+    {
+      "name": "Denon",
+      "model": "AVR-X / S Receiver"
+    },
+    {
+      "name": "Marantz",
+      "model": "NR / SR AV Receiver"
+    },
+    {
+      "name": "Onkyo",
+      "model": "TX-NR / HT Receiver"
+    },
+    {
+      "name": "Harman Kardon",
+      "model": "SB20 / Enchant"
+    },
+    {
+      "name": "Edifier",
+      "model": "R1280DB / R1700BT / S1000"
+    },
+    {
+      "name": "Logitech",
+      "model": "Z906 5.1 Surround"
+    },
+    {
+      "name": "Klipsch",
+      "model": "Cinema 400 / 600 / Bar48"
+    },
+    {
+      "name": "Polk Audio",
+      "model": "Signa S2 / S3 / S4"
+    },
+    {
+      "name": "Panasonic",
+      "model": "SC-MAX / Mini System"
+    },
+    {
+      "name": "Philips",
+      "model": "TAB Soundbar / Micro RC5"
+    },
+    {
+      "name": "Philco Soundbar",
+      "model": "PSB / Home Theater"
+    },
+    {
+      "name": "Britania Som",
+      "model": "BSB Soundbar / Mini"
+    },
+    {
+      "name": "Mondial Som",
+      "model": "Boombox / Soundbar"
+    },
+    {
+      "name": "Aiwa",
+      "model": "AWS Soundbar / Boombox"
+    },
+    {
+      "name": "PS3 BD Remote",
+      "model": "PlayStation 3 Media"
+    },
+    {
+      "name": "Microsoft",
+      "model": "Xb1 8BitDo Media remote sh"
+    },
+    {
+      "name": "Microsoft",
+      "model": "Xbox One Media Remote"
+    },
+    {
+      "name": "Philips",
+      "model": "CDi Commander"
+    },
+    {
+      "name": "PlayStation",
+      "model": "2"
+    }
+  ],
+  [
+    {
+      "name": "Epson",
+      "model": "EH-TW / PowerLite 3LCD"
+    },
+    {
+      "name": "Epson Cinema",
+      "model": "Home Cinema (0x7E81)"
+    },
+    {
+      "name": "BenQ",
+      "model": "DLP MS550 / TH585 / W2700"
+    },
+    {
+      "name": "BenQ 4K",
+      "model": "TK800 / HT2050A (0x4B3C)"
+    },
+    {
+      "name": "Optoma",
+      "model": "HD146X / UHD38 / GT1080"
+    },
+    {
+      "name": "ViewSonic",
+      "model": "PA503S / PX701 / X10"
+    },
+    {
+      "name": "Sony VPL",
+      "model": "VPL-HW / VW / EX Series"
+    },
+    {
+      "name": "LG CineBeam",
+      "model": "HU / PF / PH Laser"
+    },
+    {
+      "name": "Samsung",
+      "model": "The Freestyle / Premiere"
+    },
+    {
+      "name": "Wanbo / Xiaomi",
+      "model": "T2 Max / T6 / X1 Smart"
+    },
+    {
+      "name": "HY300 / Salange",
+      "model": "Smart Projector Android 11"
+    },
+    {
+      "name": "Anker Nebula",
+      "model": "Capsule / Mars / Cosmos"
+    },
+    {
+      "name": "XGIMI",
+      "model": "Horizon / Halo+ / MoGo"
+    },
+    {
+      "name": "Acer",
+      "model": "DLP H6510BD / P1150"
+    },
+    {
+      "name": "NEC Projector",
+      "model": "NP-VE / ME / MC Series"
+    },
+    {
+      "name": "InFocus",
+      "model": "IN112 / IN114 / IN116"
+    },
+    {
+      "name": "Panasonic PT",
+      "model": "PT-LB / VW / VX Series"
+    },
+    {
+      "name": "Hitachi CP",
+      "model": "CP-X / EW / EX Series"
+    },
+    {
+      "name": "Casio",
+      "model": "XJ-A / V / F Laser-LED"
+    },
+    {
+      "name": "Vivitek",
+      "model": "D555 / H1188 / BW566"
+    },
+    {
+      "name": "Dell",
+      "model": "1220 / 1550 / 1650 DLP"
+    },
+    {
+      "name": "Betec / UC28",
+      "model": "Mini Projetor LED Portatil"
+    },
+    {
+      "name": "BlitzWolf",
+      "model": "BW-VP1 / V2 / V4 Smart"
+    },
+    {
+      "name": "Thundeal",
+      "model": "TD90 / TD96 / TD98 FullHD"
+    }
+  ],
+  [
+    {
+      "name": "Zepeal",
+      "model": "DRT-A3311 Piso"
+    },
+    {
+      "name": "Arno",
+      "model": "Ultimate / Silence Force"
+    },
+    {
+      "name": "Mondial",
+      "model": "Turbo / Maxi Power IR"
+    },
+    {
+      "name": "Ventisol",
+      "model": "Fenix Inverter Teto"
+    },
+    {
+      "name": "Aliseu",
+      "model": "Smart / Duo Teto IR"
+    },
+    {
+      "name": "Spirit",
+      "model": "Ventilador de Teto IR"
+    },
+    {
+      "name": "Hunter",
+      "model": "Ceiling Fan Universal"
+    },
+    {
+      "name": "Britania",
+      "model": "Ventus / Climatizador BCL"
+    },
+    {
+      "name": "Mallory",
+      "model": "Delfos TS / Ozonic IR"
+    },
+    {
+      "name": "Cadence",
+      "model": "Eros / Climatizador"
+    },
+    {
+      "name": "Tron",
+      "model": "Ventilador de Teto LED"
+    },
+    {
+      "name": "Venti-Delta",
+      "model": "Ultimate Teto IR"
+    },
+    {
+      "name": "Consul",
+      "model": "Climatizador C1F / C1R"
+    },
+    {
+      "name": "Midea Liva",
+      "model": "Climatizador AKAP"
+    },
+    {
+      "name": "Elgin",
+      "model": "Climatizador Smart Frio"
+    },
+    {
+      "name": "Philco PCL",
+      "model": "Climatizador Quente/Frio"
+    },
+    {
+      "name": "Dyson Cool",
+      "model": "AM07 / TP04 Tower Fan"
+    },
+    {
+      "name": "Honeywell",
+      "model": "QuietSet Tower HYF290"
+    },
+    {
+      "name": "Lasko",
+      "model": "Wind Curve Tower 2551"
+    },
+    {
+      "name": "Xiaomi Fan",
+      "model": "Smartmi Standing Fan"
+    }
+  ],
+  [
+    {
+      "name": "LED RGB 24K",
+      "model": "Fita LED 24 Teclas (0x00F7)"
+    },
+    {
+      "name": "LED RGBW 44K",
+      "model": "Controladora 44 Teclas"
+    },
+    {
+      "name": "Lampada RGB",
+      "model": "Bulbo E27 16 Cores"
+    },
+    {
+      "name": "Taschibra",
+      "model": "Plafon Smart LED IR"
+    },
+    {
+      "name": "Elgin RGB",
+      "model": "Luminaria / Refletor RGB"
+    },
+    {
+      "name": "Avant Neo",
+      "model": "Lampada / Fita LED RGB"
+    },
+    {
+      "name": "Positivo",
+      "model": "Smart Lamp / IR Hub"
+    },
+    {
+      "name": "Ourolux",
+      "model": "SuperLED RGB Control"
+    },
+    {
+      "name": "Blumenau LED",
+      "model": "Plafon / Lustre Smart IR"
+    },
+    {
+      "name": "Lutron",
+      "model": "Maestro Dimmer / Switch"
+    },
+    {
+      "name": "Elite Screens",
+      "model": "Tela Eletrica Retratil"
+    },
+    {
+      "name": "Betec Tela",
+      "model": "Tela Projetor Motorizada"
+    },
+    {
+      "name": "Livolo",
+      "model": "Interruptor Touch IR"
+    },
+    {
+      "name": "Sunset Lamp",
+      "model": "Luminaria Por do Sol RGB"
+    },
+    {
+      "name": "Galaxy Star",
+      "model": "Projetor Astronauta/Nebula"
+    },
+    {
+      "name": "Ring Light",
+      "model": "Iluminador Studio IR"
+    },
+    {
+      "name": "ClassicFlame",
+      "model": "Lareira Eletrica IR"
+    },
+    {
+      "name": "Velas LED",
+      "model": "Kit Velas Decorativas IR"
+    }
+  ]
+];
+  const irCatNames = ['TV', 'AR', 'SOM', 'PROJ', 'VENT', 'LUZ'];
+
+  function updateIrBrandLabel() {
+    const list = irCatalogByCat[irCatIdx];
+    const b = list[irBrandIdx % list.length];
+    document.getElementById('irBrandLbl').textContent = `☰ ${b.name} — ${b.model}`;
+  }
+
+  function cycleIrBrand(d) {
+    const list = irCatalogByCat[irCatIdx];
+    irBrandIdx = (irBrandIdx + d + list.length) % list.length;
+    updateIrBrandLabel();
+    beep(2000, 20);
+  }
+
+  function setIrCat(c, el) {
+    irCatIdx = c;
+    irBrandIdx = 0;
+    document.querySelectorAll('.ir-cat').forEach(b => b.style.borderColor = 'var(--card-border)');
+    el.style.borderColor = 'var(--accent)';
+    updateIrBrandLabel();
+    beep(2000, 20);
+  }
+
+  function brandMatchesIrFilter(name, flt) {
+    if (flt === 0 || !name) return true;
+    const ch = name.charAt(0).toUpperCase();
+    if (flt === 1) return ch >= 'A' && ch <= 'D';
+    if (flt === 2) return ch >= 'E' && ch <= 'L';
+    if (flt === 3) return ch >= 'M' && ch <= 'R';
+    if (flt === 4) return ch >= 'S' && ch <= 'Z';
+    return true;
+  }
+
+  function openIrBrandPicker() {
+    const list = irCatalogByCat[irCatIdx];
+    document.getElementById('irPickerHdr').textContent = `☰ MARCAS: ${irCatNames[irCatIdx]} (${list.length} modelos)`;
+    filterIrBrands(0);
+    document.getElementById('irPickerOverlay').style.display = 'flex';
+    beep(2250, 25);
+  }
+
+  function closeIrBrandPicker() {
+    document.getElementById('irPickerOverlay').style.display = 'none';
+  }
+
+  function filterIrBrands(flt) {
+    irFilterMode = flt;
+    document.querySelectorAll('.ir-flt-btn').forEach((btn, idx) => {
+      const on = (idx === flt);
+      btn.style.background = on ? '#0D273A' : 'var(--dark-grey)';
+      btn.style.border = on ? '2px solid var(--cyan)' : '1px solid var(--card-border)';
+    });
+    const grid = document.getElementById('irPickerGrid');
+    grid.innerHTML = '';
+    const list = irCatalogByCat[irCatIdx];
+    list.forEach((b, idx) => {
+      if (!brandMatchesIrFilter(b.name, flt)) return;
+      const sel = (idx === irBrandIdx);
+      const card = document.createElement('div');
+      card.className = 'touch-btn';
+      card.style.cssText = `height:48px;flex-direction:column;gap:2px;padding:4px;background:${sel ? '#0D2C20' : 'var(--dark-grey)'};border:${sel ? '2px solid var(--green)' : '1px solid var(--card-border)'};color:${sel ? 'var(--green)' : 'var(--white)'};`;
+      card.innerHTML = `<div style="font-size:12px;font-weight:800;">${b.name}</div><div style="font-size:10px;opacity:0.8;">${b.model}</div>`;
+      card.onclick = () => {
+        irBrandIdx = idx;
+        updateIrBrandLabel();
+        closeIrBrandPicker();
+        beep(2450, 30);
+        showToast(`Selecionado: ${b.name} (${b.model})`);
+      };
+      grid.appendChild(card);
+    });
+  }
+
+  function sendIrKey(k) {
+    const list = irCatalogByCat[irCatIdx];
+    const b = list[irBrandIdx % list.length];
+    showToast(`IR TX (${b.name}): ${k} enviado @ 38kHz!`);
+    beep(2400, 20);
+  }
+  const bindKeys = ['POWER [*]', 'VOL+ ', 'VOL- ', 'MUTE ', 'SOURCE '];
+  let bindKeyIdx = 0;
+  function cycleBindKey() {
+    bindKeyIdx = (bindKeyIdx + 1) % bindKeys.length;
+    document.getElementById('irBindKeyLbl').textContent = 'tecla: ' + bindKeys[bindKeyIdx];
+    beep(2100, 20);
+  }
+
+  initUI();
+</script>
+</body>
+</html>

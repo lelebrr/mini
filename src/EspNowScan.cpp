@@ -130,7 +130,7 @@ void EspNowScan::poll(){
 
         EspNowPeer* e=_slotFor(r.src);
         if(!e) continue;
-        if(!e->used){ memset(e,0,sizeof(*e)); e->used=true; memcpy(e->src,r.src,6); e->first_seen=millis(); }
+        if(!e->used || !macEq(e->src, r.src)){ memset(e,0,sizeof(*e)); e->used=true; memcpy(e->src,r.src,6); e->first_seen=millis(); }
         e->rssi=r.rssi; e->channel=r.channel; e->last_len=r.paylen; e->broadcast=r.bcast;
         e->last_seen=millis(); e->count++;
     }

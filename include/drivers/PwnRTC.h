@@ -11,8 +11,11 @@ public:
     static bool ok;
 
     static void init();
+    static bool syncFromHardware();
     static bool syncNTP(const char* server, int tz);
     static String getTimeString();
+    static String getShortTimeString();
+    static String getDateString();
     static void setDateTime(int y, int m, int d, int h, int min, int s);
     static unsigned long getEpoch();
     static String formatTimestamp();

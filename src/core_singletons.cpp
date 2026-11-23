@@ -84,6 +84,10 @@ int      PwnSleep::deep_after_s     = 300;
 bool     PwnSleep::deep_enabled     = false;
 bool     PwnSleep::dimmed           = false;
 bool     PwnSleep::screen_off       = false;
+bool     PwnSleep::wrist_wake_enabled   = true;
+bool     PwnSleep::wrist_raised         = true;
+bool     PwnSleep::woken_by_wrist       = false;
+bool     PwnSleep::low_power_cpu_active = false;
 
 // PwnBLE
 int PwnBLE::last_count = 0;

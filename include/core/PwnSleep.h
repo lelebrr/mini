@@ -16,10 +16,19 @@ public:
     static bool deep_enabled;
     static bool dimmed;
     static bool screen_off;
+    static bool wrist_wake_enabled;
+    static bool wrist_raised;
+    static bool woken_by_wrist;
+    static bool low_power_cpu_active;
 
     static void init(BrightnessFn fn, int brightness, int timeout_s, bool deep, int deep_s);
     static void tick();
     static void notifyActivity();
+    static void notifyWristRaise();
+    static void updateWristGesture(float ax, float ay, float az);
+    static void setWristWakeEnabled(bool en);
+    static bool isWristWakeEnabled();
+    static bool isWristRaised();
     static bool isScreenOff();
     static bool isDimmed();
     static void setDimTimeout(int s);

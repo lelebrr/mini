@@ -15,17 +15,46 @@ static AsyncWebServer* server = nullptr;
 static DNSServer* dns = nullptr;
 static AsyncWebSocket* ws = nullptr;
 static bool running = false;
+static volatile bool s_pending_reboot = false;
+static uint32_t s_reboot_at_ms = 0;
+static uint32_t s_last_ws_clean_ms = 0;
+
+// Cached power telemetry updated on main loop thread (avoids I2C race from AsyncTCP)
+static float s_cached_vbat = 0.0f;
+static int   s_cached_pct  = 0;
+static bool  s_cached_chg  = false;
+static uint32_t s_last_pwr_cache_ms = 0;
+
+static bool isSafePath(const String& p) {
+    if (p.indexOf("..") >= 0) return false;
+    if (p == "/config.json" || p == "/portal_creds.json") return false;
+    return true;
+}
 
 void WebHandler::init() {
     running = false;
+    s_pending_reboot = false;
     Serial.println("[WebHandler] Inicializado");
 }
 
-// Registra rotas (uma unica vez) e sobe o servidor quando o WiFi estiver pronto.
-// Nao conflita com o EvilPortal: se o portal de ataque estiver ativo, a WebUI
-// desliga (porta 80 unica); quando o portal para, a WebUI volta automaticamente.
 void WebHandler::loop() {
+    uint32_t now = millis();
+    if (s_pending_reboot && (int32_t)(now - s_reboot_at_ms) >= 0) {
+        ESP.restart();
+    }
+
+    if (now - s_last_pwr_cache_ms >= 1000) {
+        s_last_pwr_cache_ms = now;
+        s_cached_vbat = PwnPower::pmu_ok ? PwnPower::getBatteryVoltage() : 0.0f;
+        s_cached_pct  = PwnPower::pmu_ok ? PwnPower::getBatteryPercent() : 0;
+        s_cached_chg  = PwnPower::pmu_ok && PwnPower::isCharging();
+    }
+
     if (dns) dns->processNextRequest();
+    if (ws && (now - s_last_ws_clean_ms >= 2000)) {
+        s_last_ws_clean_ms = now;
+        ws->cleanupClients();
+    }
 
     if (EvilPortal::isActive()) {
         if (running) { stop(); Serial.println("[WebHandler] Pausado (EvilPortal ativo)"); }
@@ -38,19 +67,16 @@ void WebHandler::loop() {
         server = new AsyncWebServer(80);
         ws = new AsyncWebSocket("/ws");
 
-        // ---- UI (o HTML otimizado e autocontido, com favicon inline) ----
         server->on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
             request->send(200, "text/html", index_html);
         });
         server->on("/index.html", HTTP_GET, [](AsyncWebServerRequest *request) {
             request->send(200, "text/html", index_html);
         });
-        // Favicon ja embutido via data-URI; 204 evita 404 ruidoso.
         server->on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *request) {
             request->send(204);
         });
 
-        // ---- API ----
         server->on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
             request->send(200, "application/json", getStatusJSON());
         });
@@ -60,8 +86,7 @@ void WebHandler::loop() {
         server->on("/api/config", HTTP_POST, [](AsyncWebServerRequest *request) {
             request->send(200, "application/json", "{\"ok\":true}");
         }, nullptr, [](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
-            (void)index; (void)total; // body chega em pedacos; acumula e parseia no ultimo
-            static char cfgBuf[1024];
+            static char cfgBuf[1536];
             static size_t cfgLen = 0;
             if (index == 0) cfgLen = 0;
             size_t room = sizeof(cfgBuf) - 1 - cfgLen;
@@ -73,15 +98,22 @@ void WebHandler::loop() {
         });
         server->on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *request) {
             request->send(200, "application/json", "{\"ok\":true}");
-            delay(300);
-            ESP.restart();
+            s_reboot_at_ms = millis() + 350;
+            s_pending_reboot = true;
         });
 
-        // ---- Arquivos do SD (lista + download) ----
         server->on("/api/files", HTTP_GET, [](AsyncWebServerRequest *request) {
+            if (SD_MMC.cardType() == CARD_NONE) {
+                request->send(503, "application/json", "[]");
+                return;
+            }
             String path = "/";
             if (request->hasParam("path")) path = request->getParam("path")->value();
             if (!path.startsWith("/")) path = "/" + path;
+            if (path.indexOf("..") >= 0) {
+                request->send(403, "application/json", "[]");
+                return;
+            }
             File dir = SD_MMC.open(path);
             if (!dir || !dir.isDirectory()) {
                 request->send(404, "application/json", "[]");
@@ -105,19 +137,27 @@ void WebHandler::loop() {
             if (!request->hasParam("file")) { request->send(400, "text/plain", "parametro 'file' ausente"); return; }
             String path = request->getParam("file")->value();
             if (!path.startsWith("/")) path = "/" + path;
-            if (!SD_MMC.exists(path)) { request->send(404, "text/plain", "arquivo nao encontrado"); return; }
+            if (!isSafePath(path)) { request->send(403, "text/plain", "acesso negado"); return; }
+            if (SD_MMC.cardType() == CARD_NONE || !SD_MMC.exists(path)) {
+                request->send(404, "text/plain", "arquivo nao encontrado");
+                return;
+            }
             String mime = "application/octet-stream";
             if (path.endsWith(".json")) mime = "application/json";
             else if (path.endsWith(".txt") || path.endsWith(".md")) mime = "text/plain";
             request->send(SD_MMC, path, mime, true);
         });
 
-        // ---- OTA ----
+        handleUpload();
+
         server->on("/update", HTTP_POST,
             [](AsyncWebServerRequest *request) {
                 bool ok = !Update.hasError();
                 request->send(200, "text/plain", ok ? "OK" : "FAIL");
-                if (ok) { delay(500); ESP.restart(); }
+                if (ok) {
+                    s_reboot_at_ms = millis() + 500;
+                    s_pending_reboot = true;
+                }
             },
             [](AsyncWebServerRequest *request, String filename, size_t index,
                uint8_t *data, size_t len, bool final) {
@@ -132,12 +172,8 @@ void WebHandler::loop() {
                 }
             });
 
-        // ---- WebSocket (logs ao vivo) + fallback ----
         server->addHandler(ws);
         server->onNotFound([](AsyncWebServerRequest *request) {
-            // Rota /api/* inexistente responde 404 JSON. Antes devolviamos o
-            // index_html para tudo, o que fazia a WebUI achar que estava
-            // "offline (preview)" e mostrar dados MOCK no lugar dos reais.
             if (request->url().startsWith("/api/")) {
                 request->send(404, "application/json", "{\"error\":\"not_found\"}");
                 return;
@@ -147,17 +183,23 @@ void WebHandler::loop() {
     }
 
     server->begin();
-    dns = new DNSServer();
-    IPAddress apip = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP() : WiFi.softAPIP();
-    dns->start(53, "*", apip);
+    if (WiFi.status() != WL_CONNECTED) {
+        dns = new DNSServer();
+        dns->start(53, "*", WiFi.softAPIP());
+    }
+    IPAddress ip = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP() : WiFi.softAPIP();
     running = true;
-    Serial.printf("[WebHandler] WebUI ativa: http://%s/\n", apip.toString().c_str());
+    Serial.printf("[WebHandler] WebUI ativa: http://%s/\n", ip.toString().c_str());
 }
 
 void WebHandler::stop() {
-    if (server) { server->end(); delete server; server = nullptr; }
+    if (server) {
+        server->end();
+        delete server; // deletes registered handlers including ws
+        server = nullptr;
+        ws = nullptr;
+    }
     if (dns) { dns->stop(); delete dns; dns = nullptr; }
-    if (ws) { delete ws; ws = nullptr; }
     running = false;
 }
 
@@ -169,46 +211,47 @@ void WebHandler::restart() {
 }
 
 String WebHandler::getStatusJSON() {
-    // Telemetria real disponivel no firmware (todos os campos usados pela WebUI).
     uint32_t up = millis() / 1000UL;
-    float vbat = PwnPower::pmu_ok ? PwnPower::getBatteryVoltage() : 0.0f;
-    int pct = PwnPower::pmu_ok ? PwnPower::getBatteryPercent() : 0;
-    bool charging = PwnPower::pmu_ok && PwnPower::isCharging();
+    float vbat = s_cached_vbat;
+    int pct = s_cached_pct;
+    bool charging = s_cached_chg;
     int wifi_devices = WiFiTools::getAPCount() + WiFiTools::getDeviceCount();
 
-    // Humor derivado da felicidade do pet
     int hap = PwnPet::stats.happiness;
     const char *mood = "TRISTE";
     if (hap > 80) mood = "FELIZ";
     else if (hap > 50) mood = "CONTENTE";
     else if (hap > 20) mood = "ENTEDIADO";
 
-    // Autonomia estimada (dreno medio ~150 mA)
     float hours = 0;
     if (PwnPower::pmu_ok && !charging && PwnPower::battery_capacity_mah > 0)
         hours = (PwnPower::battery_capacity_mah * pct / 100.0f) / 150.0f;
 
-    char buf[640];
-    snprintf(buf, sizeof(buf),
-        "{\"uptime\":%lu,\"heap_free\":%u,\"wifi_mac\":\"%s\","
-        "\"pet_name\":\"%s\",\"pet_mood\":\"%s\",\"pet_stage\":%d,"
-        "\"pet_stage_name\":\"%s\",\"pet_charging\":%s,"
-        "\"pet_level\":%lu,\"pet_xp\":%lu,\"pet_hunger\":%lu,"
-        "\"pet_happiness\":%lu,\"pet_handshakes\":%lu,"
-        "\"wifi_devices\":%d,"
-        "\"pwr_battery\":%d,\"pwr_voltage\":%.2f,\"pwr_charging\":%s,"
-        "\"pwr_vbus\":%s,\"pwr_hours\":%.1f,\"pwr_charge_status\":\"%s\"}",
-        (unsigned long)up, (unsigned)ESP.getFreeHeap(), WiFi.macAddress().c_str(),
-        PwnPet::stats.name.c_str(), mood, (int)PwnPet::stats.stage,
-        PwnPet::getStageName(), charging ? "true" : "false",
-        (unsigned long)PwnPet::stats.level, (unsigned long)PwnPet::stats.xp,
-        (unsigned long)PwnPet::stats.hunger, (unsigned long)PwnPet::stats.happiness,
-        (unsigned long)PwnPet::stats.total_handshakes,
-        wifi_devices,
-        pct, vbat, charging ? "true" : "false",
-        PwnPower::last_vbus ? "true" : "false",
-        hours, charging ? "Carregando" : "Bateria");
-    return String(buf);
+    JsonDocument doc;
+    doc["uptime"] = up;
+    doc["heap_free"] = (uint32_t)ESP.getFreeHeap();
+    doc["wifi_mac"] = WiFi.macAddress();
+    doc["pet_name"] = PwnPet::stats.name;
+    doc["pet_mood"] = mood;
+    doc["pet_stage"] = (int)PwnPet::stats.stage;
+    doc["pet_stage_name"] = PwnPet::getStageName();
+    doc["pet_charging"] = charging;
+    doc["pet_level"] = PwnPet::stats.level;
+    doc["pet_xp"] = PwnPet::stats.xp;
+    doc["pet_hunger"] = PwnPet::stats.hunger;
+    doc["pet_happiness"] = PwnPet::stats.happiness;
+    doc["pet_handshakes"] = PwnPet::stats.total_handshakes;
+    doc["wifi_devices"] = wifi_devices;
+    doc["pwr_battery"] = pct;
+    doc["pwr_voltage"] = vbat;
+    doc["pwr_charging"] = charging;
+    doc["pwr_vbus"] = PwnPower::last_vbus;
+    doc["pwr_hours"] = hours;
+    doc["pwr_charge_status"] = charging ? "Carregando" : "Bateria";
+
+    String out;
+    serializeJson(doc, out);
+    return out;
 }
 
 String WebHandler::getConfigJSON() {
@@ -221,10 +264,29 @@ bool WebHandler::updateConfig(const char* json) {
 }
 
 void WebHandler::handleUpload() {
-    // Upload de arquivos
+    if (!server) return;
+    server->on("/api/upload", HTTP_POST,
+        [](AsyncWebServerRequest *request) {
+            request->send(200, "application/json", "{\"ok\":true}");
+        },
+        [](AsyncWebServerRequest *request, String filename, size_t index,
+           uint8_t *data, size_t len, bool final) {
+            if (SD_MMC.cardType() == CARD_NONE) return;
+            static File uploadFile;
+            if (index == 0) {
+                String path = filename.startsWith("/") ? filename : ("/" + filename);
+                if (!isSafePath(path)) return;
+                uploadFile = SD_MMC.open(path, FILE_WRITE);
+            }
+            if (uploadFile && len) {
+                uploadFile.write(data, len);
+            }
+            if (final && uploadFile) {
+                uploadFile.close();
+            }
+        });
 }
 
 void WebHandler::sendWebSocket(const char* msg) {
-    if (ws) ws->textAll(msg);
+    if (ws && msg) ws->textAll(msg);
 }
-

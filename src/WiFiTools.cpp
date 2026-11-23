@@ -6,6 +6,7 @@
 #include <SD_MMC.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
+#include <ArduinoJson.h>
 
 // Fila de frames de gerenciamento (beacon/probe-resp) p/ inventário Wi-Fi.
 // O callback promíscuo roda na task do WiFi: apenas enfileira (barato).
@@ -57,31 +58,64 @@ static void wifi_promisc_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
             mgmt_head = mnext;
         }
     }
+    // Detect 802.1X EAPOL (LLC SNAP 0xAA 0xAA 0x03 0x00 0x00 0x00 0x88 0x8E) in Data frames
+    bool is_eapol = false;
+    int plen = pkt->rx_ctrl.sig_len;
+    if (type == WIFI_PKT_DATA && plen >= 34) {
+        const uint8_t* p = pkt->payload;
+        for (int off = 24; off <= 32 && off + 8 <= plen; off += 2) {
+            if (p[off] == 0xAA && p[off+1] == 0xAA && p[off+2] == 0x03 &&
+                p[off+6] == 0x88 && p[off+7] == 0x8E) {
+                is_eapol = true;
+                break;
+            }
+        }
+    }
+
+    WiFiTools::frames_captured = WiFiTools::frames_captured + 1;
+    if (is_eapol) {
+        WiFiTools::eapol_count = WiFiTools::eapol_count + 1;
+    }
+
+    // Only enqueue EAPOL and management frames for PCAP persistence (avoids heap thrashing)
+    if (!is_eapol && type != WIFI_PKT_MGMT) return;
+
     int next = (WiFiTools::cap_head + 1) % WiFiTools::CAP_QUEUE;
     if (next == WiFiTools::cap_tail) return;
 
-    int len = pkt->rx_ctrl.sig_len;
+    int len = plen;
     if (len > 256) len = 256;
     WiFiTools::cap_queue[WiFiTools::cap_head].data = (uint8_t*)malloc(len);
     if (!WiFiTools::cap_queue[WiFiTools::cap_head].data) return;
     memcpy(WiFiTools::cap_queue[WiFiTools::cap_head].data, pkt->payload, len);
     WiFiTools::cap_queue[WiFiTools::cap_head].len = len;
-    WiFiTools::cap_queue[WiFiTools::cap_head].type = type;
+    WiFiTools::cap_queue[WiFiTools::cap_head].type = is_eapol ? WIFI_PKT_DATA : type;
     WiFiTools::cap_queue[WiFiTools::cap_head].timestamp = millis();
     WiFiTools::cap_head = next;
-    WiFiTools::frames_captured = WiFiTools::frames_captured + 1;
+}
+
+static void freeCapQueue() {
+    while (WiFiTools::cap_tail != WiFiTools::cap_head) {
+        if (WiFiTools::cap_queue[WiFiTools::cap_tail].data) {
+            free(WiFiTools::cap_queue[WiFiTools::cap_tail].data);
+            WiFiTools::cap_queue[WiFiTools::cap_tail].data = nullptr;
+        }
+        WiFiTools::cap_tail = (WiFiTools::cap_tail + 1) % WiFiTools::CAP_QUEUE;
+    }
+    WiFiTools::cap_head = 0;
+    WiFiTools::cap_tail = 0;
 }
 
 void WiFiTools::beginNewCapture() {
     nearby_devices.clear();
-    cap_head = 0;
-    cap_tail = 0;
+    freeCapQueue();
     frames_captured = 0;
     eapol_count = 0;
     pcap_header_written = false;
+    pcap_path = String("/capturas/cap_") + String((unsigned long)(millis() / 1000)) + ".pcap";
     current_channel = 1;
     channel_hop_enabled = false;
-    Serial.println("[WiFiTools] Nova captura iniciada");
+    Serial.printf("[WiFiTools] Nova captura iniciada (%s)\n", pcap_path.c_str());
 }
 
 void WiFiTools::startSnifferPassive() {
@@ -138,9 +172,33 @@ void WiFiTools::flush() {
     }
 
     while (cap_tail != cap_head) {
-        if (cap_queue[cap_tail].data) {
-            free(cap_queue[cap_tail].data);
-            cap_queue[cap_tail].data = nullptr;
+        CapFrame &cp = cap_queue[cap_tail];
+        if (cp.data) {
+            if (cp.type == WIFI_PKT_DATA && SD_MMC.cardType() != CARD_NONE) {
+                if (pcap_path.length() == 0) {
+                    pcap_path = String("/capturas/cap_") + String((unsigned long)(millis() / 1000)) + ".pcap";
+                }
+                if (!SD_MMC.exists("/capturas")) SD_MMC.mkdir("/capturas");
+                File pf = SD_MMC.open(pcap_path.c_str(), pcap_header_written ? FILE_APPEND : FILE_WRITE);
+                if (pf) {
+                    if (!pcap_header_written) {
+                        uint32_t ghdr[6] = {0xA1B2C3D4, 0x00040002, 0, 0, 65535, 105};
+                        pf.write((const uint8_t*)ghdr, sizeof(ghdr));
+                        pcap_header_written = true;
+                    }
+                    uint32_t phdr[4] = {
+                        cp.timestamp / 1000,
+                        (cp.timestamp % 1000) * 1000,
+                        (uint32_t)cp.len,
+                        (uint32_t)cp.len
+                    };
+                    pf.write((const uint8_t*)phdr, sizeof(phdr));
+                    pf.write(cp.data, cp.len);
+                    pf.close();
+                }
+            }
+            free(cp.data);
+            cp.data = nullptr;
         }
         cap_tail = (cap_tail + 1) % CAP_QUEUE;
     }
@@ -363,12 +421,11 @@ void WiFiTools::persistDevices() {
 
 void WiFiTools::clearDevices() {
     nearby_devices.clear();
-    cap_head = 0;
-    cap_tail = 0;
+    freeCapQueue();
 }
 
 void WiFiTools::saveDevices(const char* path) {
-    if (!SD_MMC.begin("/sd", true)) return;
+    if (SD_MMC.cardType() == CARD_NONE || !path) return;
     File f = SD_MMC.open(path, FILE_WRITE);
     if (!f) return;
     f.print("{\"devices\":[");
@@ -384,16 +441,21 @@ void WiFiTools::saveDevices(const char* path) {
 }
 
 bool WiFiTools::loadDevices(const char* path) {
-    if (!SD_MMC.begin("/sd", true)) return false;
+    if (SD_MMC.cardType() == CARD_NONE || !path) return false;
     File f = SD_MMC.open(path, FILE_READ);
     if (!f) return false;
-    nearby_devices.clear();
-    // Parser simples de JSON de dispositivos
-    // Formato esperado: {"ssid":"...","rssi":...,"channel":...}
-    while (f.available()) {
-        char c = f.read();
-        // Simplified: skip, would need proper JSON parser
-    }
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, f);
     f.close();
+    if (err || !doc["devices"].is<JsonArray>()) return false;
+    nearby_devices.clear();
+    for (JsonObject o : doc["devices"].as<JsonArray>()) {
+        SniffedDevice d = {};
+        d.ssid = o["ssid"] | "";
+        d.rssi = o["rssi"] | -80;
+        d.channel = o["channel"] | 1;
+        d.last_seen = millis();
+        nearby_devices.push_back(d);
+    }
     return true;
 }

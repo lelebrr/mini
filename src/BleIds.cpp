@@ -41,17 +41,26 @@ static bool    _fox_seen = false;
 // ===========================================================================
 static bool macEq(const uint8_t*a,const uint8_t*b){ return memcmp(a,b,6)==0; }
 static void macToStr(const uint8_t b[6],char*o){ snprintf(o,18,"%02X:%02X:%02X:%02X:%02X:%02X",b[0],b[1],b[2],b[3],b[4],b[5]); }
-static bool seenHas(uint8_t arr[][6], int n, const uint8_t*a){ for(int i=0;i<n;i++) if(macEq(arr[i],a)) return true; return false; }
-static void seenAdd(uint8_t arr[][6], int&n, const uint8_t*a){ if(n<SEEN_MAX) memcpy(arr[n++],a,6); }
+static bool seenHas(uint8_t arr[][6], int n, const uint8_t*a){
+    int lim = (n < SEEN_MAX) ? n : SEEN_MAX;
+    for(int i=0;i<lim;i++) if(macEq(arr[i],a)) return true;
+    return false;
+}
+static void seenAdd(uint8_t arr[][6], int&n, const uint8_t*a){
+    memcpy(arr[n % SEEN_MAX], a, 6);
+    n++;
+}
 
 void BleIds::setAlertCallback(AlertCb cb){ _alert=cb; }
 void BleIds::_emit(const char* msg, uint32_t color){
     _alert_count++;
     Serial.printf("[BleIds] %s\n", msg);
     if (_alert) _alert(msg, color);
-    if (!SD_MMC.exists("/logs")) SD_MMC.mkdir("/logs");
-    File f = SD_MMC.open("/logs/ble_ids.jsonl", FILE_APPEND);
-    if (f) { f.printf("{\"t\":%lu,\"alert\":\"%s\"}\n",(unsigned long)millis(),msg); f.close(); }
+    if (SD_MMC.cardType() != CARD_NONE) {
+        if (!SD_MMC.exists("/logs")) SD_MMC.mkdir("/logs");
+        File f = SD_MMC.open("/logs/ble_ids.jsonl", FILE_APPEND);
+        if (f) { f.printf("{\"t\":%lu,\"alert\":\"%s\"}\n",(unsigned long)millis(),msg); f.close(); }
+    }
 }
 int BleIds::alertCount(){ return _alert_count; }
 
@@ -162,6 +171,7 @@ void BleIds::onEvent(const BleDevice* e, const BleParsed* p){
 void BleIds::foxhuntStart(const uint8_t addr[6]){ memcpy(_fox_addr,addr,6); _fox_active=true; _fox_seen=false; _fox_rssi=0; }
 void BleIds::foxhuntStop(){ _fox_active=false; }
 bool BleIds::foxhuntActive(){ return _fox_active; }
+const uint8_t* BleIds::foxhuntTarget(){ return _fox_addr; }
 int  BleIds::foxhuntRssi(){ return _fox_seen?_fox_rssi:0; }
 int  BleIds::beepIntervalForRssi(int rssi){
     if(rssi>-30) rssi=-30; if(rssi<-100) rssi=-100;    // clamp

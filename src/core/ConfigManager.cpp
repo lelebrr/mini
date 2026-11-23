@@ -140,7 +140,7 @@ void ConfigManager::set(const char* key, const char* val) { doc[key] = val; }
 void ConfigManager::set(const char* key, String val) { doc[key] = val.c_str(); }
 
 bool ConfigManager::load() {
-    if (!SD_MMC.begin("/sd", true)) {
+    if (SD_MMC.cardType() == CARD_NONE) {
         Serial.println("[Config] SD nao disponivel, usando padroes");
         loadDefaults();
         return false;
@@ -148,8 +148,7 @@ bool ConfigManager::load() {
     File f = SD_MMC.open(CONFIG_PATH);
     if (!f) {
         Serial.println("[Config] config.json nao encontrado, criando padrao");
-        loadDefaults();
-        save();
+        if (!loadDefaults()) save();
         return false;
     }
     DeserializationError err = deserializeJson(doc, f);
@@ -157,18 +156,16 @@ bool ConfigManager::load() {
     if (err) {
         Serial.printf("[Config] Erro parsing JSON: %s\n", err.c_str());
         doc.clear();
-        loadDefaults();
-        save();
+        if (!loadDefaults()) save();
         return false;
     }
-    // Chaves novas deste firmware que faltam no config.json do usuario.
     loadDefaults();
     Serial.println("[Config] Configuracao carregada");
     return true;
 }
 
 bool ConfigManager::save() {
-    if (!SD_MMC.begin("/sd", true)) return false;
+    if (SD_MMC.cardType() == CARD_NONE) return false;
     File f = SD_MMC.open(CONFIG_PATH, FILE_WRITE);
     if (!f) return false;
     serializeJson(doc, f);
@@ -187,10 +184,13 @@ JsonDocument ConfigManager::getJSONRedacted() {
 }
 
 bool ConfigManager::updateFromJSON(const char* json) {
+    if (!json || !json[0]) return false;
     JsonDocument newDoc;
     DeserializationError err = deserializeJson(newDoc, json);
-    if (err) return false;
-    doc.set(newDoc);
+    if (err || !newDoc.is<JsonObject>()) return false;
+    for (JsonPair kv : newDoc.as<JsonObject>()) {
+        doc[kv.key()] = kv.value();
+    }
     return save();
 }
 
@@ -201,11 +201,7 @@ String ConfigManager::exportJSON() {
 }
 
 bool ConfigManager::importJSON(const String& json) {
-    JsonDocument newDoc;
-    DeserializationError err = deserializeJson(newDoc, json);
-    if (err) return false;
-    doc.set(newDoc);
-    return save();
+    return updateFromJSON(json.c_str());
 }
 
 bool ConfigManager::loadDefaults() {

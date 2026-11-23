@@ -16,11 +16,13 @@ public:
     Point read();
     bool isTouched();
     uint8_t getGesture();
+    bool isCST820() const { return _is_cst820; }
 
 private:
-    TwoWire* wire;
-    uint8_t _addr;
-    int _irq_pin;
+    TwoWire* wire = nullptr;
+    uint8_t _addr = 0x38;
+    int _irq_pin = -1;
+    bool _is_cst820 = false;
 };
 
 #endif

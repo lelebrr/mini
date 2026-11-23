@@ -120,7 +120,7 @@ void BleBlue::onAdv(const uint8_t* payload, uint16_t len,
     portENTER_CRITICAL(&_mux);
     BleDevice* e = _slotFor(addr);
     if (e) {
-        fresh = !e->used;
+        fresh = !e->used || !macEq(e->addr, addr);
         if (fresh) {
             memset(e, 0, sizeof(*e));
             e->used = true;

@@ -94,9 +94,24 @@ static void my_touch_read(lv_indev_t *indev, lv_indev_data_t *data) {
     }
 }
 
-// Callback de brilho para o PwnSleep (desacopla o gfx do módulo de sono).
+// Callback de brilho para o PwnSleep (desliga fisicamente o painel SH8601 quando b == 0).
+static bool s_amoled_panel_off = false;
 static void setBrightnessCb(int b) {
-    if (gfx) static_cast<Arduino_OLED *>(gfx)->setBrightness((uint8_t)constrain(b, 0, 255));
+    if (!gfx) return;
+    int clamped = constrain(b, 0, 255);
+    if (clamped == 0) {
+        static_cast<Arduino_OLED *>(gfx)->setBrightness(0);
+        if (!s_amoled_panel_off) {
+            gfx->displayOff();
+            s_amoled_panel_off = true;
+        }
+    } else {
+        if (s_amoled_panel_off) {
+            gfx->displayOn();
+            s_amoled_panel_off = false;
+        }
+        static_cast<Arduino_OLED *>(gfx)->setBrightness((uint8_t)clamped);
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -157,13 +172,15 @@ static void initSD() {
     for (const char *d : dirs) if (!SD_MMC.exists(d)) SD_MMC.mkdir(d);
 }
 
+static float s_cached_ax = 0.0f, s_cached_ay = 0.0f, s_cached_az = 1.0f;
+
 static void initIMU() {
     Serial.println("[IMU] Inicializando QMI8658...");
     if (!qmi.begin(Wire, QMI8658_L_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
         Serial.println("[IMU] QMI8658 não encontrado."); imu_ok = false; return;
     }
     qmi.configAccelerometer(SensorQMI8658::ACC_RANGE_4G,
-                            SensorQMI8658::ACC_ODR_1000Hz, SensorQMI8658::LPF_MODE_0);
+                            SensorQMI8658::ACC_ODR_125Hz, SensorQMI8658::LPF_MODE_0);
     qmi.enableAccelerometer();
     imu_ok = true;
     Serial.println("[IMU] pronto.");
@@ -212,23 +229,41 @@ static void initLVGL() {
     Serial.println("[LVGL] pronto.");
 }
 
-// Acesso ao acelerômetro para a UI (Sensores/Nível). Usa a instância global.
+// Acesso ao acelerômetro para a UI (usa leitura cacheada a 25Hz para zero contencao I2C).
 bool UI_getAccel(float &x, float &y, float &z) {
     if (!imu_ok) return false;
-    if (!qmi.getDataReady()) return false;
-    return qmi.getAccelerometer(x, y, z);
+    x = s_cached_ax;
+    y = s_cached_ay;
+    z = s_cached_az;
+    return true;
 }
 
-// Detecção de "chacoalhada" pelo acelerômetro (alimenta/interage com o pet).
+// Detecção de "chacoalhada" + Gesto de Pulso (Raise-to-Wake / Lower-to-Sleep) pelo QMI8658.
 static void checkShake() {
     if (!imu_ok) return;
-    float ax, ay, az;
-    if (!qmi.getDataReady() || !qmi.getAccelerometer(ax, ay, az)) return;
-    float mag = sqrtf(ax * ax + ay * ay + az * az);   // ~1.0 em repouso
-    if (mag > 1.9f) {                                  // movimento brusco
-        if (PwnPet::onShake()) FaceHandler::setFace(FACE_EXCITED);
+    static uint32_t last_imu_ms = 0;
+    uint32_t now = millis();
+    // Quando a tela esta apagada, amostra a 12.5 Hz (80ms) p/ economizar bateria mantendo Raise-to-Wake rapido
+    uint32_t interval_ms = PwnSleep::isScreenOff() ? 75 : 40;
+    if (now - last_imu_ms < interval_ms) return;
+    last_imu_ms = now;
+
+    if (!qmi.getDataReady() || !qmi.getAccelerometer(s_cached_ax, s_cached_ay, s_cached_az)) return;
+
+    // Avalia gesto de levantar o pulso (acende e mostra Horas/Data) ou abaixar o pulso (apaga a tela)
+    PwnSleep::updateWristGesture(s_cached_ax, s_cached_ay, s_cached_az);
+
+    float mag = sqrtf(s_cached_ax * s_cached_ax + s_cached_ay * s_cached_ay + s_cached_az * s_cached_az);
+    if (mag > 1.85f) {
+        static uint32_t s_last_dizzy_ms = 0;
+        PwnPet::onShake();
+        if (now - s_last_dizzy_ms > 2800) {
+            s_last_dizzy_ms = now;
+            FaceHandler::triggerDizzy();
+            PwnUI::updatePetStats();
+        }
         PwnSleep::notifyActivity();
-        BleIds::notifyMotion();   // IDS BLE: sinal de movimento p/ stalker
+        BleIds::notifyMotion();
     }
 }
 
@@ -498,14 +533,24 @@ void setup() {
 void loop() {
     static uint32_t last_tick_ms = 0, last_sec_ms = 0, last_ble_ms = 0, last_persist_ms = 0;
     uint32_t now = millis();
+    bool scr_off = PwnSleep::isScreenOff();
 
-    // LVGL
+    // LVGL: quando a tela esta acesa roda a 60 FPS; quando apagada roda apenas leitura leve de touch a 20 Hz
     uint32_t elapsed = now - last_tick_ms;
-    if (elapsed >= 5) { 
-        lv_tick_inc(elapsed); 
-        last_tick_ms = now; 
-        lv_timer_handler(); 
-        if (!PwnSleep::isScreenOff()) FaceHandler::tick();
+    uint32_t lv_period = scr_off ? 50 : (PwnSleep::isDimmed() ? 25 : 5);
+    if (elapsed >= lv_period) {
+        lv_tick_inc(elapsed);
+        last_tick_ms = now;
+        lv_timer_handler();
+        if (!scr_off) {
+            FaceHandler::tick();
+            PwnUI::update();
+        }
+    }
+
+    // Voz offline VAD (pausada quando a tela esta desligada para economizar I2S/CPU)
+    if (!scr_off) {
+        PwnVoice::listen();
     }
 
     // Captura Wi-Fi (drena o buffer do sniffer para o SD)
@@ -525,7 +570,7 @@ void loop() {
     // Deauth RED: janela/taxe/gates (rate-limit proprio)
     Deauth::tick();
 
-    // Interação física + botão
+    // Interação física (Raise-to-Wake / Lower-to-Sleep + Shake) + botão BOOT
     checkShake();
     checkButton();
 
@@ -541,12 +586,10 @@ void loop() {
         BleIds::tick();          // IDS BLE: decai janelas de spam / movimento
         IrRemote::tick();        // IR: timeout do modo copia, blast, persistencia
         if (g_ble_alert) { g_ble_alert = false; PwnUI::showAlert(g_ble_alert_msg, g_ble_alert_color); }
-        PwnSleep::tick();           // economia de energia
-        FaceHandler::setEnabled(!PwnSleep::isScreenOff());  // pausa a animação c/ tela off
-        if (!PwnSleep::isScreenOff()) PwnUI::update();  // não desenha com tela off
+        PwnSleep::tick();           // economia de energia + CPU scaling automatico
+        FaceHandler::setEnabled(!PwnSleep::isScreenOff() && PwnUI::getCurrentTile() == 0);
 
         // Telemetria ao vivo para a aba "Logs" da WebUI (WebSocket /ws).
-        // Antes o WS nunca recebia nada e a aba ficava eternamente vazia.
         static uint32_t ws_log_tick = 0;
         if (WebHandler::isRunning() && ++ws_log_tick % 2 == 0) {
             char lb[128];
@@ -559,21 +602,32 @@ void loop() {
         }
     }
 
-    // Varredura BLE periódica (opcional)
+    // Varredura BLE periódica (pausada quando a tela está apagada ou apenas no Relógio sem Foxhunt, poupando muita bateria!)
     ConfigManager *cfg = ConfigManager::getInstance();
-    if (cfg->get<bool>("atk_ble_scan")) {
+    bool idle_watch_mode = scr_off || (PwnUI::getCurrentTile() == 6 && !BleIds::foxhuntActive());
+    if (!idle_watch_mode && cfg->get<bool>("atk_ble_scan")) {
         int iv = cfg->get<int>("atk_ble_interval_sec"); if (iv < 10) iv = 10;
         if (now - last_ble_ms > (uint32_t)iv * 1000) {
             last_ble_ms = now;
-            int n = PwnBLE::scan(3);
-            if (n > 0) PwnPet::feed(1);   // BLE também é "comida"
+            int n = PwnBLE::scan(2);
+            if (n > 0) PwnPet::addBLE();
         }
     }
 
-    // Persiste lista de dispositivos a cada 60 s (com rotação de log)
-    if (now - last_persist_ms > 60000) { last_persist_ms = now; WiFiTools::persistDevices(); }
+    // Persiste lista de dispositivos a cada 60 s (so se o sniffer estiver ativo)
+    if (now - last_persist_ms > 60000) {
+        last_persist_ms = now;
+        if (WiFiTools::isSniffing()) WiFiTools::persistDevices();
+    }
 
     esp_task_wdt_reset();   // alimenta o watchdog
-    delay(2);
+    // Economia agressiva de CPU quando a tela esta apagada ou no Relogio ocioso
+    if (scr_off) {
+        delay(22);
+    } else if (PwnSleep::low_power_cpu_active) {
+        delay(8);
+    } else {
+        delay(2);
+    }
 }
 #endif // LVGL_SMOKE_TEST

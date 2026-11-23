@@ -27,6 +27,17 @@ public:
     static void init();
     static void tick();
     static void feed(int amount);
+    static bool tryFeed(int amount, int &cooldown_sec_out, bool &is_full_out);
+    static bool tryCare(int &cooldown_sec_out);
+    static bool tryPlay(int &cooldown_sec_out);
+    static int  getCareCooldownSec();
+    static int  getFeedCooldownSec();
+    static int  getPlayCooldownSec();
+    static void setCustomSpeech(const char* text, uint32_t duration_ms = 5000);
+    static const char* getCustomSpeech();
+    static const char* pickFunnySpeech();
+    static int  xpForNextLevel();
+    static int  xpInCurrentLevel();
     static void addHandshake();
     static void addBLE();
     static void addXP(int amount);

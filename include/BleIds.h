@@ -33,6 +33,7 @@ public:
     static void foxhuntStart(const uint8_t addr[6]);
     static void foxhuntStop();
     static bool foxhuntActive();
+    static const uint8_t* foxhuntTarget();
     static int  foxhuntRssi();           // último RSSI do alvo (0 = não visto)
     static int  foxhuntBeepIntervalMs(); // 0 = alvo não visto ainda
 

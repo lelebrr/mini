@@ -463,13 +463,14 @@ bool IrRemote::sendKey(int brandIdx, IrKey key) {
     markTx(450);
     uint16_t bits = b->bits ? b->bits : 32;
     switch (b->proto) {
-        case decode_type_t::SONY:      _irsend->sendSony(code, bits, b->repeat); break;
+        case decode_type_t::SONY:      _irsend->sendSony(code, bits, b->repeat ? b->repeat : 2); break;
         case decode_type_t::SAMSUNG:   _irsend->sendSAMSUNG(code, bits, b->repeat); break;
         case decode_type_t::PANASONIC: _irsend->sendPanasonic64(code, bits, b->repeat); break;
         case decode_type_t::RC5:       _irsend->sendRC5(code, bits, b->repeat); break;
+        case decode_type_t::RC6:       _irsend->sendRC6(code, bits, b->repeat); break;
         case decode_type_t::JVC:       _irsend->sendJVC(code, bits, b->repeat); break;
         case decode_type_t::ZEPEAL:    _irsend->sendZepeal(code, bits, b->repeat ? b->repeat : 4); break;
-        default:                       _irsend->sendNEC(code, bits, b->repeat); break;
+        default:                       _irsend->send(b->proto, code, bits, b->repeat); break;
     }
     Serial.printf("[IR] TX %s: %s 0x%llX (%s)\n", b->name, IrCatalog::keyName(key),
                   (unsigned long long)code, typeToString(b->proto).c_str());
@@ -744,14 +745,15 @@ int IrRemote::saveLastAs(const char* name) {
 
 bool IrRemote::replayLearned(int i) {
     if (i < 0 || i >= MAX_LEARNED || !_irsend) return false;
-    if (!loadLearnedSlot(i)) return false;
+    if (!_learned[i].raw_len && !_learned[i].has_value) {
+        if (!loadLearnedSlot(i)) return false;
+    }
     uint16_t len = 0;
     if (_raw && loadRawFromSlot(i, _raw, IR_CAPTURE_BUF, &len)) {
         _learned[i].raw_len = len;
         uint16_t khz = _learned[i].khz ? _learned[i].khz : 38;
         markTx(450);
         _irsend->sendRaw(_raw, len, khz);
-        // mantém disponível no botão REPETIR do tile
         _last = _learned[i];
         _has_last = true;
         snprintf(_last.name, sizeof(_last.name), "%s", _learned[i].name);
@@ -770,6 +772,20 @@ bool IrRemote::deleteLearned(int i) {
     if (sdReady()) SD_MMC.remove(path);
     memset(&_learned[i], 0, sizeof(IrSignal));
     _learned[i].proto = decode_type_t::UNKNOWN;
+    // Remove dangling bindings referencing deleted slot i
+    bool unbound = false;
+    for (int p = 0; p < _profile_n; p++) {
+        int out = 0;
+        for (int b = 0; b < _profiles[p].bind_n; b++) {
+            if (_profiles[p].binds[b].slot != (int8_t)i) {
+                _profiles[p].binds[out++] = _profiles[p].binds[b];
+            } else {
+                unbound = true;
+            }
+        }
+        _profiles[p].bind_n = out;
+    }
+    if (unbound) saveProfiles();
     int n = 0;
     for (int j = 0; j < MAX_LEARNED; j++)
         if (_learned[j].raw_len || _learned[j].has_value) n++;
