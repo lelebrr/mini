@@ -137,7 +137,7 @@ void ConfigManager::set(const char* key, int64_t val) { doc[key] = val; }
 void ConfigManager::set(const char* key, bool val) { doc[key] = val; }
 void ConfigManager::set(const char* key, float val) { doc[key] = val; }
 void ConfigManager::set(const char* key, const char* val) { doc[key] = val; }
-void ConfigManager::set(const char* key, String val) { doc[key] = val.c_str(); }
+void ConfigManager::set(const char* key, String val) { doc[key] = val; }
 
 bool ConfigManager::load() {
     if (SD_MMC.cardType() == CARD_NONE) {
