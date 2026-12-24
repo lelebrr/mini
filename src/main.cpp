@@ -40,6 +40,7 @@
 #include "EspNowScan.h"
 #include "core/PwnBLE.h"
 #include "IrRemote.h"      // subsistema IR (receptor + emissor)
+#include "WifiAnalyzer.h"  // site-survey 2.4 GHz (read-only) do sniffer
 
 #ifndef BLACK
 #define BLACK 0x0000
@@ -435,6 +436,12 @@ static void espnowHandleCommand(String line) {
     }
 }
 
+// Site-survey WiFi (read-only): "wifi" imprime o relatório de APs por canal.
+static void wifiHandleCommand(String line) {
+    line.trim();
+    if (line.startsWith("wifi")) Serial.println(wifi_analysis_report());
+}
+
 static void wpsSerialPoll() {
     static String buf;
     while (Serial.available()) {
@@ -443,6 +450,7 @@ static void wpsSerialPoll() {
             if (buf.length()) {
                 wpsHandleCommand(buf); bleHandleCommand(buf); espnowHandleCommand(buf);
                 IrRemote::handleCommand(buf);      // console: ir status|listen|send|key|ac|copy|save|list|replay|bind|blast
+                wifiHandleCommand(buf);            // console: wifi (site-survey 2.4 GHz)
                 buf = "";
             }
         } else if (buf.length() < 96) buf += c;

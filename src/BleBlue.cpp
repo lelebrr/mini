@@ -1,4 +1,5 @@
 #include "BleBlue.h"
+#include "BleAdvDecode.h"   // extratores de conteudo iBeacon/Eddystone
 #include <SD_MMC.h>
 
 BleDevice BleBlue::_dev[BleBlue::MAX_DEV];
@@ -68,8 +69,17 @@ bool BleBlue::parseAdv(const uint8_t* p, uint16_t len, BleParsed* out) {
                     out->svc_uuid16[out->n_svc++] = rd16le(d + k);
                 break;
             case BLE_AD_SVC_DATA_16:
-                if (dlen >= 2 && out->n_svc < 8)
-                    out->svc_uuid16[out->n_svc++] = rd16le(d);
+                if (dlen >= 2) {
+                    if (out->n_svc < 8) out->svc_uuid16[out->n_svc++] = rd16le(d);
+                    if (rd16le(d) == BLE_UUID_EDDYSTONE) {   // decodifica o corpo Eddystone
+                        int fr = ble_eddystone_body(d + 2, (uint16_t)(dlen - 2),
+                                     nullptr, out->eddy_url, sizeof(out->eddy_url),
+                                     out->eddy_ns, out->eddy_inst,
+                                     &out->eddy_batt_mv, &out->eddy_temp_c,
+                                     &out->eddy_adv_cnt, &out->eddy_sec_cnt);
+                        if (fr != BLE_EDDY_NONE) { out->eddy_valid = true; out->eddy_frame = (int8_t)fr; }
+                    }
+                }
                 break;
             case BLE_AD_UUID128_INCOMPLETE:
             case BLE_AD_UUID128_COMPLETE:
@@ -82,8 +92,12 @@ bool BleBlue::parseAdv(const uint8_t* p, uint16_t len, BleParsed* out) {
                 if (dlen >= 2) {
                     out->company_id = rd16le(d);
                     out->has_mfr = true;
-                    if (out->company_id == BLE_CID_APPLE && dlen >= 3)
+                    if (out->company_id == BLE_CID_APPLE && dlen >= 3) {
                         out->cont_type = d[2];
+                        if (out->cont_type == APPLE_CONT_IBEACON)   // decodifica o corpo iBeacon
+                            out->ib_valid = ble_ibeacon_body(d + 2, (uint16_t)(dlen - 2),
+                                                out->ib_uuid, &out->ib_major, &out->ib_minor, &out->ib_power);
+                    }
                 }
                 break;
             default: break;
@@ -286,10 +300,33 @@ String BleBlue::reportSection() {
         s += "\n";
         if (e->ad.has_mfr) { char h[16]; snprintf(h,sizeof(h),"0x%04X",e->ad.company_id);
                              s += "- company_id: "; s += h;
-                             if (e->ad.company_id==BLE_CID_APPLE){ char c[10]; snprintf(c,sizeof(c)," cont=0x%02X",e->ad.cont_type); s+=c; }
+                             if (e->ad.company_id==BLE_CID_APPLE){ char c[12]; snprintf(c,sizeof(c)," cont=0x%02X",e->ad.cont_type); s+=c; }
                              s += "\n"; }
         if (e->ad.n_svc) { s += "- svc16:"; for(uint8_t k=0;k<e->ad.n_svc;k++){ char u[8]; snprintf(u,sizeof(u)," %04X",e->ad.svc_uuid16[k]); s+=u; } s+="\n"; }
         if (e->ad.has_tx_power) { s += "- tx_power: "; s += String((int)e->ad.tx_power); s += " dBm\n"; }
+        if (e->ad.ib_valid) {
+            char ub[40]; const uint8_t* u = e->ad.ib_uuid;
+            snprintf(ub, sizeof(ub), "%02X%02X%02X%02X-..-%02X%02X%02X%02X",
+                     u[0],u[1],u[2],u[3],u[12],u[13],u[14],u[15]);
+            s += "- iBeacon: "; s += ub;
+            s += " maj="; s += String(e->ad.ib_major);
+            s += " min="; s += String(e->ad.ib_minor);
+            s += " @"; s += String((int)e->ad.ib_power); s += "dBm\n";
+        }
+        if (e->ad.eddy_valid) {
+            if (e->ad.eddy_frame == BLE_EDDY_URL) {
+                s += "- Eddystone URL: "; s += e->ad.eddy_url; s += "\n";
+            } else if (e->ad.eddy_frame == BLE_EDDY_TLM) {
+                char tb[48]; snprintf(tb, sizeof(tb), "%u mV, %.1f C, adv %u",
+                    e->ad.eddy_batt_mv, (double)e->ad.eddy_temp_c, (unsigned)e->ad.eddy_adv_cnt);
+                s += "- Eddystone TLM: "; s += tb; s += "\n";
+            } else if (e->ad.eddy_frame == BLE_EDDY_UID) {
+                char nb[40]; const uint8_t* n = e->ad.eddy_ns; const uint8_t* in = e->ad.eddy_inst;
+                snprintf(nb, sizeof(nb), "ns %02X%02X%02X..%02X inst %02X%02X..%02X",
+                    n[0],n[1],n[2],n[9], in[0],in[1],in[5]);
+                s += "- Eddystone UID: "; s += nb; s += "\n";
+            }
+        }
     }
     if (count() == 0) s += "\n_(nenhum device observado ainda)_\n";
     return s;

@@ -147,6 +147,19 @@ struct BleParsed {
     bool      mesh;           // expoe mesh provisioning
     bool      nuse;           // expoe Nordic UART
     uint16_t  appearance;     // aparencia do dispositivo
+
+    // --- Conteudo de beacon (preenchido por parseAdv via BleAdvDecode) --------
+    bool      ib_valid;       // iBeacon decodificado
+    uint8_t   ib_uuid[16];
+    uint16_t  ib_major, ib_minor;
+    int8_t    ib_power;       // RSSI de referencia a 1 m
+    bool      eddy_valid;     // Eddystone decodificado
+    int8_t    eddy_frame;     // 0=UID 1=URL 2=TLM (valido so com eddy_valid)
+    char      eddy_url[48];
+    uint8_t   eddy_ns[10], eddy_inst[6];
+    uint16_t  eddy_batt_mv;
+    float     eddy_temp_c;
+    uint32_t  eddy_adv_cnt, eddy_sec_cnt;
 };
 
 // Entrada de inventario por dispositivo.

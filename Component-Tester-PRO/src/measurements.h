@@ -18,5 +18,6 @@ void test_cable_continuity();
 void test_bridge_rectifier();
 void auto_detect_component();
 void test_continuity_buzzer();
+void measure_logic_probe();
 
 #endif // MEASUREMENTS_H

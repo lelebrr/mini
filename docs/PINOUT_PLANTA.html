@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planta de Pinagem — SENTINEL-S3 / Willy (ESP32-S3)</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#30363d; --ink:#e6edf3; --dim:#8b949e;
+    --pwr:#f85149; --disp:#a371f7; --i2c:#58a6ff; --i2s:#3fb950; --sd:#d29922;
+    --ir:#ff7b72; --touch:#f778ba; --led:#56d364; --rsv:#484f58; --free:#2ea043;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.4}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:2px solid var(--line);padding-bottom:12px;margin-bottom:18px;flex-wrap:wrap;gap:8px}
+  h1{margin:0;font-size:22px;letter-spacing:.3px}
+  h1 span{color:var(--i2c)}
+  .sub{color:var(--dim);font-size:12px}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 18px}
+  .legend b{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:11px}
+  .dot{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .chip h2{margin:0 0 10px;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+  .rail{display:flex;flex-direction:column;gap:4px}
+  .pin{display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:8px;
+    background:#0d1117;border:1px solid var(--line);border-radius:7px;padding:5px 9px}
+  .gpio{font-weight:700;font-family:"Cascadia Code",Consolas,monospace;font-size:12px;
+    color:var(--ink);background:#21262d;border-radius:5px;padding:2px 0;text-align:center}
+  .fn{font-weight:600}
+  .note{color:var(--dim);font-size:11px}
+  .tag{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;color:#0d1117;white-space:nowrap}
+  .side{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  @media(max-width:860px){.side{grid-template-columns:1fr}}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;text-transform:uppercase;font-size:10px;letter-spacing:.5px}
+  td code{font-family:"Cascadia Code",Consolas,monospace;color:var(--i2c)}
+  .seq{counter-reset:s;list-style:none;padding:0;margin:0}
+  .seq li{counter-increment:s;position:relative;padding:5px 5px 5px 30px;border-bottom:1px solid var(--line);font-size:12px}
+  .seq li::before{content:counter(s);position:absolute;left:0;top:5px;width:20px;height:20px;
+    background:var(--i2c);color:#0d1117;border-radius:50%;text-align:center;font-weight:700;font-size:11px;line-height:20px}
+  .warn{background:#2d1b1b;border:1px solid var(--pwr);border-radius:8px;padding:10px 12px;margin-top:18px;font-size:12px}
+  .warn b{color:var(--pwr)}
+  footer{margin-top:22px;color:var(--dim);font-size:11px;border-top:1px solid var(--line);padding-top:10px}
+  @media print{body{background:#fff;color:#000}.chip,.warn{background:#fff;border-color:#bbb}
+    .pin{background:#fff}.gpio{background:#eee}:root{--ink:#000;--dim:#555}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Planta de Pinagem — <span>SENTINEL-S3 / Willy</span></h1>
+    <div class="sub">Waveshare ESP32-S3-Touch-AMOLED-1.8 · ESP32-S3 (16 MB flash QIO · PSRAM OPI) · fonte: <code>src/pin_config.h</code> + <code>platformio.ini</code></div>
+  </div>
+  <div class="sub">Rev. 2026-12-23</div>
+</header>
+
+<div class="legend">
+  <b><span class="dot" style="background:var(--pwr)"></span>Alim./Boot</b>
+  <b><span class="dot" style="background:var(--disp)"></span>Display QSPI</b>
+  <b><span class="dot" style="background:var(--i2c)"></span>Barramento I²C</b>
+  <b><span class="dot" style="background:var(--i2s)"></span>Áudio I²S</b>
+  <b><span class="dot" style="background:var(--sd)"></span>Cartão SD (SDMMC)</b>
+  <b><span class="dot" style="background:var(--ir)"></span>Infravermelho</b>
+  <b><span class="dot" style="background:var(--touch)"></span>Touch</b>
+  <b><span class="dot" style="background:var(--led)"></span>LED RGB</b>
+  <b><span class="dot" style="background:var(--free)"></span>Livre</b>
+  <b><span class="dot" style="background:var(--rsv)"></span>Reservado</b>
+</div>
+
+<div class="grid">
+  <!-- LEFT RAIL -->
+  <div class="chip">
+    <h2>GPIO 0 – 21</h2>
+    <div class="rail">
+      <div class="pin"><span class="gpio">IO0</span><span><span class="fn">BOOT</span> <span class="note">botão / download</span></span><span class="tag" style="background:var(--pwr)">BOOT</span></div>
+      <div class="pin"><span class="gpio">IO1</span><span><span class="fn">SDMMC_CMD</span></span><span class="tag" style="background:var(--sd)">SD</span></div>
+      <div class="pin"><span class="gpio">IO2</span><span><span class="fn">SDMMC_CLK</span></span><span class="tag" style="background:var(--sd)">SD</span></div>
+      <div class="pin"><span class="gpio">IO3</span><span><span class="fn">SDMMC_D0</span></span><span class="tag" style="background:var(--sd)">SD</span></div>
+      <div class="pin"><span class="gpio">IO4</span><span><span class="fn">LCD_SDIO0</span> <span class="note">QSPI D0</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO5</span><span><span class="fn">LCD_SDIO1</span> <span class="note">QSPI D1</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO6</span><span><span class="fn">LCD_SDIO2</span> <span class="note">QSPI D2</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO7</span><span><span class="fn">LCD_SDIO3</span> <span class="note">QSPI D3</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO8</span><span><span class="fn">I2S_DOUT</span></span><span class="tag" style="background:var(--i2s)">I²S</span></div>
+      <div class="pin"><span class="gpio">IO9</span><span><span class="fn">I2S_BCLK</span> <span class="note">(= ARM IDF; no Arduino, ARM→IO17)</span></span><span class="tag" style="background:var(--i2s)">I²S</span></div>
+      <div class="pin"><span class="gpio">IO10</span><span><span class="fn">I2S_DIN</span></span><span class="tag" style="background:var(--i2s)">I²S</span></div>
+      <div class="pin"><span class="gpio">IO11</span><span><span class="fn">LCD_SCLK</span> <span class="note">QSPI clock</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO12</span><span><span class="fn">LCD_CS</span></span><span class="tag" style="background:var(--disp)">LCD</span></div>
+      <div class="pin"><span class="gpio">IO13</span><span><span class="fn">— livre</span> <span class="note">alt. RX/TX IR</span></span><span class="tag" style="background:var(--free)">LIVRE</span></div>
+      <div class="pin"><span class="gpio">IO14</span><span><span class="fn">IIC_SCL</span></span><span class="tag" style="background:var(--i2c)">I²C</span></div>
+      <div class="pin"><span class="gpio">IO15</span><span><span class="fn">IIC_SDA</span></span><span class="tag" style="background:var(--i2c)">I²C</span></div>
+      <div class="pin"><span class="gpio">IO16</span><span><span class="fn">I2S_MCLK</span></span><span class="tag" style="background:var(--i2s)">I²S</span></div>
+      <div class="pin"><span class="gpio">IO17</span><span><span class="fn">WPS_ARM</span> <span class="note">gate físico (Arduino)</span></span><span class="tag" style="background:var(--pwr)">ARM</span></div>
+      <div class="pin"><span class="gpio">IO18</span><span><span class="fn">IR_RX</span> <span class="note">TSOP 38 kHz</span></span><span class="tag" style="background:var(--ir)">IR</span></div>
+      <div class="pin"><span class="gpio">IO19</span><span><span class="fn">USB D−</span></span><span class="tag" style="background:var(--rsv)">USB</span></div>
+      <div class="pin"><span class="gpio">IO20</span><span><span class="fn">USB D+</span></span><span class="tag" style="background:var(--rsv)">USB</span></div>
+      <div class="pin"><span class="gpio">IO21</span><span><span class="fn">TP_INT</span> <span class="note">touch interrupt</span></span><span class="tag" style="background:var(--touch)">TP</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT RAIL -->
+  <div class="chip">
+    <h2>GPIO 26 – 48</h2>
+    <div class="rail">
+      <div class="pin"><span class="gpio">IO26</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO27</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO28</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO29</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO30</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO31</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO32</span><span><span class="fn">SPI Flash</span></span><span class="tag" style="background:var(--rsv)">FLASH</span></div>
+      <div class="pin"><span class="gpio">IO33</span><span><span class="fn">PSRAM OPI</span></span><span class="tag" style="background:var(--rsv)">PSRAM</span></div>
+      <div class="pin"><span class="gpio">IO34</span><span><span class="fn">PSRAM OPI</span></span><span class="tag" style="background:var(--rsv)">PSRAM</span></div>
+      <div class="pin"><span class="gpio">IO35</span><span><span class="fn">PSRAM OPI</span></span><span class="tag" style="background:var(--rsv)">PSRAM</span></div>
+      <div class="pin"><span class="gpio">IO36</span><span><span class="fn">PSRAM OPI</span></span><span class="tag" style="background:var(--rsv)">PSRAM</span></div>
+      <div class="pin"><span class="gpio">IO37</span><span><span class="fn">PSRAM OPI</span></span><span class="tag" style="background:var(--rsv)">PSRAM</span></div>
+      <div class="pin"><span class="gpio">IO38</span><span><span class="fn">LED RGB</span> <span class="note">WS2812 (RMT)</span></span><span class="tag" style="background:var(--led)">LED</span></div>
+      <div class="pin"><span class="gpio">IO39</span><span><span class="fn">JTAG MTCK</span> <span class="note">livre*</span></span><span class="tag" style="background:var(--free)">LIVRE*</span></div>
+      <div class="pin"><span class="gpio">IO40</span><span><span class="fn">JTAG MTDO</span> <span class="note">livre*</span></span><span class="tag" style="background:var(--free)">LIVRE*</span></div>
+      <div class="pin"><span class="gpio">IO41</span><span><span class="fn">JTAG MTDI</span> <span class="note">livre*</span></span><span class="tag" style="background:var(--free)">LIVRE*</span></div>
+      <div class="pin"><span class="gpio">IO42</span><span><span class="fn">JTAG MTMS</span> <span class="note">livre*</span></span><span class="tag" style="background:var(--free)">LIVRE*</span></div>
+      <div class="pin"><span class="gpio">IO43</span><span><span class="fn">UART0 TX</span></span><span class="tag" style="background:var(--rsv)">UART</span></div>
+      <div class="pin"><span class="gpio">IO44</span><span><span class="fn">UART0 RX</span></span><span class="tag" style="background:var(--rsv)">UART</span></div>
+      <div class="pin"><span class="gpio">IO45</span><span><span class="fn">I2S_WS</span></span><span class="tag" style="background:var(--i2s)">I²S</span></div>
+      <div class="pin"><span class="gpio">IO46</span><span><span class="fn">PA_EN</span> <span class="note">habilita amp. áudio</span></span><span class="tag" style="background:var(--i2s)">PA</span></div>
+      <div class="pin"><span class="gpio">IO47</span><span><span class="fn">IR_TX</span> <span class="note">LED 940 nm + NPN</span></span><span class="tag" style="background:var(--ir)">IR</span></div>
+      <div class="pin"><span class="gpio">IO48</span><span><span class="fn">— livre</span> <span class="note">alternativa</span></span><span class="tag" style="background:var(--free)">LIVRE</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="side">
+  <div class="chip">
+    <h2>Barramento I²C (SDA=IO15 · SCL=IO14)</h2>
+    <table>
+      <tr><th>Endereço</th><th>Componente</th><th>Função</th></tr>
+      <tr><td><code>0x34</code></td><td>AXP2101</td><td>PMU / carga / reguladores</td></tr>
+      <tr><td><code>0x20</code></td><td>TCA9554</td><td>Expansor (RST/CS/perif.)</td></tr>
+      <tr><td><code>0x38</code></td><td>FT3168</td><td>Touch (placa V1)</td></tr>
+      <tr><td><code>0x15</code></td><td>CST820</td><td>Touch (placa V2)</td></tr>
+      <tr><td><code>0x18</code></td><td>ES8311</td><td>Codec de áudio</td></tr>
+      <tr><td><code>0x6B</code></td><td>QMI8658</td><td>IMU (6 eixos)</td></tr>
+      <tr><td><code>0x51</code></td><td>PCF85063</td><td>RTC</td></tr>
+    </table>
+    <h2 style="margin-top:14px">Expansor TCA9554 (0x20)</h2>
+    <table>
+      <tr><th>Porta</th><th>Função</th></tr>
+      <tr><td><code>P0</code></td><td>LCD_RST</td></tr>
+      <tr><td><code>P1</code></td><td>TP_RST (touch)</td></tr>
+      <tr><td><code>P2</code></td><td>periféricos</td></tr>
+      <tr><td><code>P6</code></td><td>áudio</td></tr>
+      <tr><td><code>P7</code></td><td>SD_CS (EXIO7)</td></tr>
+    </table>
+  </div>
+
+  <div class="chip">
+    <h2>Ordem de inicialização (crítico)</h2>
+    <ol class="seq">
+      <li>I²C init — SDA IO15 / SCL IO14</li>
+      <li>PMU AXP2101 (0x34): ligar ALDO1-4 + BLDO1 (3.3V display obrigatório)</li>
+      <li>TCA9554 (0x20): P0=LCD_RST, P1=TP_RST, P7=SD_CS</li>
+      <li>Display: RST via P0 LOW→HIGH; init Arduino_GFX (SH8601/CO5300)</li>
+      <li>Touch: RST via P1 LOW→HIGH; init I²C (FT3168 0x38 → fallback CST820 0x15)</li>
+      <li>SD: EXIO7 HIGH, depois SD_MMC (1-bit)</li>
+    </ol>
+    <h2 style="margin-top:14px">Trilhos de energia (AXP2101)</h2>
+    <table>
+      <tr><th>Trilho</th><th>Tensão</th><th>Uso</th></tr>
+      <tr><td>ALDO1</td><td>1.8 V</td><td>lógica</td></tr>
+      <tr><td>ALDO2</td><td>2.8 V</td><td>analógico</td></tr>
+      <tr><td>ALDO3</td><td>3.0 V</td><td>áudio</td></tr>
+      <tr><td>BLDO1</td><td>3.3 V</td><td>display (obrigatório)</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="warn">
+  <b>⚠ Não reutilizar:</b> IO26–32 (flash SPI), IO33–37 (PSRAM OPI), IO19/20 (USB), IO43/44 (UART0).
+  Mexer nesses pinos trava o boot. &nbsp;·&nbsp; <b>Livres para expansão:</b> IO13, IO48 e IO39–42 (JTAG — perde depuração por JTAG se usados).
+  IR ajustável por <code>-DIR_RX_GPIO</code> / <code>-DIR_TX_GPIO</code>; ARM do WPS por <code>-DWPS_ARM_GPIO</code>.
+</div>
+
+<footer>
+  Gerado a partir dos arquivos reais do repositório <code>mini</code> (SENTINEL-S3 / Willy). O ESP32-S3 não possui GPIO 22–25.
+  Pinos de flash/PSRAM são internos do módulo WROOM e aparecem aqui apenas como reservados.
+</footer>
+</div>
+</body>
+</html>

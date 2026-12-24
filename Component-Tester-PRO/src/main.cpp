@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
+#include <SD.h>
 #include "config.h"
 #include "globals.h"
 #include "buttons.h"
@@ -10,6 +11,8 @@
 #include "logger.h"
 #include "buzzer.h"
 #include "utils.h"
+#include "info.h"
+#include "measurements.h"
 
 // Instância do display TFT
 TFT_eSPI tft = TFT_eSPI();
@@ -57,6 +60,9 @@ void setup() {
     // Inicializa botões
     buttons_init();
 
+    // Carrega offset de calibração salvo (EEPROM)
+    cal_load();
+
     // Inicializa SD Card
     if (!SD.begin(SD_CS_PIN)) {
         Serial.println(F("Falha na inicialização do SD Card!"));
@@ -97,10 +103,10 @@ void loop() {
             thermal_handle();
             break;
         case STATE_SETTINGS:
-            // Lógica de configurações
+            settings_handle();
             break;
         case STATE_ABOUT:
-            // Lógica sobre
+            about_handle();
             break;
     }
 
